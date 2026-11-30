@@ -9,7 +9,8 @@
     "typecheck": "pnpm -r exec tsc --noEmit",
     "test": "node --experimental-strip-types --test apps/desktop/tests/*.test.mjs",
     "tauri": "pnpm --filter desktop tauri",
-    "tauri:dev": "TAURI_PACKAGE=desktop explorer-tauri-dev"
+    "tauri:dev": "TAURI_PACKAGE=desktop explorer-tauri-dev",
+    "tui": "cargo run --locked --manifest-path apps/tui/Cargo.toml --"
   },
   "devDependencies": {
     "@yoophi/explorer-dev-tools": "link:../explorer-kit/packages/dev-tools",

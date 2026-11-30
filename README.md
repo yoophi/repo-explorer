@@ -16,7 +16,7 @@ Node.js 22 이상과 pnpm, Rust/Cargo 및 운영체제에 필요한 Tauri 빌드
 
 공통 explorer-kit은 `pnpm@9.15.5`를 사용합니다. 이 앱도 pnpm으로 설치하며 `pnpm-lock.yaml`을 사용합니다.
 
-이 앱과 `explorer-kit`을 같은 상위 디렉터리에 체크아웃해야 합니다. TypeScript는 `link:`, Rust는 Cargo `path` 의존성을 사용하므로 앱 저장소만으로는 설치·빌드할 수 없습니다. 아래 명령은 이 앱의 루트에서 시작합니다.
+이 앱과 `explorer-kit`을 같은 상위 디렉터리에 체크아웃해야 합니다. TypeScript는 로컬 `link:` 의존성을 사용합니다. Rust는 지정된 explorer-kit Git 커밋을 가져옵니다. 아래 명령은 이 앱의 루트에서 시작합니다.
 
 ```sh
 cd ../explorer-kit
@@ -87,3 +87,33 @@ Rust `src-tauri/src/lib.rs`는 Tauri command, 이벤트, 스캔 등록·취소�
 ## 잔여 공통화 정리
 
 로컬 UI의 테마와 cn 경로는 ui-radix의 호환 테마·유틸리티를 재수출합니다. Git/worktree 검사와 catalog 확정·터미널 실행 정책은 앱에 남깁니다. 상세 선정·검증·유지 근거는 [공통화 보고서](../explorer-kit/docs/residual-commonality-report.md)를 참고하세요.
+
+## Homebrew 설치
+
+```sh
+brew install yoophi/tap/repo-explorer
+repo-explorer
+```
+
+TUI 릴리스 버전은 CalVer `YYYY.M.PATCH`를 사용합니다. 월의 첫 릴리스는 PATCH 0으로 시작합니다.
+
+## 터미널에서 실행
+
+프로젝트 루트 또는 `apps/desktop`에서 `pnpm run tui`를 실행합니다. 터미널 앱 빌드에는 Rust 1.88 이상이 필요합니다. pnpm 없이 실행할 때는 아래 명령을 사용합니다. 다른 디렉터리에서 실행할 때는 `--manifest-path`에 `apps/tui/Cargo.toml`의 절대 경로를 지정합니다.
+
+```sh
+cargo run --locked --manifest-path apps/tui/Cargo.toml
+```
+
+| 키 | 기능 |
+| --- | --- |
+| `s` | 디렉터리와 탐색 깊이 입력. `Tab`으로 필드를 이동하고 `Enter`로 스캔합니다. |
+| `r` | 데스크톱 앱과 공유하는 전체 카탈로그 새로고침 |
+| `/` | 이름, 경로, 원격 주소, 설명, 태그, README 검색. 입력을 지우고 `Enter`를 누르면 필터가 풀립니다. |
+| `↑` / `↓`, `←` / `→` | 저장소 선택, 트리 접기·펼치기, 상위·하위 항목 이동 |
+| `Tab`, `PgUp` / `PgDn` | Git 상태·메타데이터와 README 간 전환 및 스크롤 |
+| `e` | 설명, 태그, 고정 여부 편집. `Ctrl+S`로 저장합니다. |
+| `o`, `c` | macOS에서 Finder, Terminal, iTerm2, Ghostty, WezTerm으로 열기 또는 클립보드에 절대 경로 복사 |
+| `?`, `q` | 키 도움말, 종료 |
+
+좁은 터미널에서는 `Enter`로 상세 화면을 열고 `Esc`로 목록에 돌아갑니다. 입력 필드는 `Ctrl+U`로 비울 수 있습니다. 스캔이 끝나면 이번에 찾은 저장소를 표시하며, `r`로 전체 카탈로그를 다시 볼 수 있습니다. 설명, 태그, 고정 여부는 저장소의 기존 `.repo-explorer.json`에 저장됩니다.

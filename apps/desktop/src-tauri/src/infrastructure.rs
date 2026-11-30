@@ -213,7 +213,11 @@ pub(crate) fn read_readme(repository_path: &Path) -> io::Result<Option<ReadmeCon
     let mut content = fs::read_to_string(&readme_path)?;
     const MAX_README_BYTES: usize = 200_000;
     if content.len() > MAX_README_BYTES {
-        content.truncate(MAX_README_BYTES);
+        let mut end = MAX_README_BYTES;
+        while !content.is_char_boundary(end) {
+            end -= 1;
+        }
+        content.truncate(end);
         content.push_str("\n\n[README truncated]");
     }
 

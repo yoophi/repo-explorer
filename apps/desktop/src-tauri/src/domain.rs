@@ -39,34 +39,34 @@ pub(crate) struct CatalogRoot {
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RepositoryMetadata {
-    pub(crate) description: String,
-    pub(crate) tags: Vec<String>,
-    pub(crate) pinned: bool,
+pub struct RepositoryMetadata {
+    pub description: String,
+    pub tags: Vec<String>,
+    pub pinned: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RepositoryRecord {
-    pub(crate) id: String,
-    pub(crate) name: String,
-    pub(crate) path: String,
-    pub(crate) relative_path: String,
-    pub(crate) parent_id: Option<String>,
-    pub(crate) is_worktree: bool,
-    pub(crate) origin_url: Option<String>,
-    pub(crate) git_status: GitStatusSummary,
-    pub(crate) readme: Option<ReadmeContent>,
-    pub(crate) metadata: RepositoryMetadata,
-    pub(crate) metadata_path: String,
-    pub(crate) last_seen_at: u64,
+pub struct RepositoryRecord {
+    pub id: String,
+    pub name: String,
+    pub path: String,
+    pub relative_path: String,
+    pub parent_id: Option<String>,
+    pub is_worktree: bool,
+    pub origin_url: Option<String>,
+    pub git_status: GitStatusSummary,
+    pub readme: Option<ReadmeContent>,
+    pub metadata: RepositoryMetadata,
+    pub metadata_path: String,
+    pub last_seen_at: u64,
 }
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct ReadmeContent {
-    pub(crate) path: String,
-    pub(crate) content: String,
+pub struct ReadmeContent {
+    pub path: String,
+    pub content: String,
 }
 
 #[derive(Debug, Clone)]
@@ -82,12 +82,12 @@ pub(crate) struct RepositoryInspection {
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct RepositoryScanProgress {
-    pub(crate) phase: &'static str,
-    pub(crate) current_path: Option<String>,
-    pub(crate) visited_directories: usize,
-    pub(crate) discovered_repositories: usize,
-    pub(crate) message: Option<String>,
+pub struct RepositoryScanProgress {
+    pub phase: &'static str,
+    pub current_path: Option<String>,
+    pub visited_directories: usize,
+    pub discovered_repositories: usize,
+    pub message: Option<String>,
 }
 
 impl Default for RepositoryMetadata {
@@ -337,11 +337,11 @@ fn worktree_parent_ids(inspections: &[RepositoryInspection]) -> HashMap<String, 
 
 #[derive(Debug, Clone, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct GitStatusSummary {
-    pub(crate) uncommitted_changes: usize,
-    pub(crate) ahead: usize,
-    pub(crate) behind: usize,
-    pub(crate) has_upstream: bool,
+pub struct GitStatusSummary {
+    pub uncommitted_changes: usize,
+    pub ahead: usize,
+    pub behind: usize,
+    pub has_upstream: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -358,4 +358,34 @@ pub(crate) enum TerminalApp {
     Iterm2,
     Ghostty,
     Wezterm,
+}
+
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RepositoryApp {
+    Finder,
+    Terminal,
+    Iterm2,
+    Ghostty,
+    Wezterm,
+}
+
+impl RepositoryApp {
+    pub const ALL: [Self; 5] = [
+        Self::Finder,
+        Self::Terminal,
+        Self::Iterm2,
+        Self::Ghostty,
+        Self::Wezterm,
+    ];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Finder => "Finder",
+            Self::Terminal => "Terminal",
+            Self::Iterm2 => "iTerm2",
+            Self::Ghostty => "Ghostty",
+            Self::Wezterm => "WezTerm",
+        }
+    }
 }

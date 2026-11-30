@@ -942,6 +942,7 @@ dependencies = [
 [[package]]
 name = "explorer-fs-core"
 version = "0.1.0"
+source = "git+https://github.com/yoophi/explorer-kit.git?rev=e3c326dbd577736f22ef3934dac5b7e96d4ea85f#e3c326dbd577736f22ef3934dac5b7e96d4ea85f"
 dependencies = [
  "globset",
  "serde",
@@ -950,6 +951,7 @@ dependencies = [
 [[package]]
 name = "explorer-json-store"
 version = "0.1.0"
+source = "git+https://github.com/yoophi/explorer-kit.git?rev=e3c326dbd577736f22ef3934dac5b7e96d4ea85f#e3c326dbd577736f22ef3934dac5b7e96d4ea85f"
 dependencies = [
  "serde",
  "serde_json",
@@ -959,6 +961,7 @@ dependencies = [
 [[package]]
 name = "explorer-scan-job"
 version = "0.1.0"
+source = "git+https://github.com/yoophi/explorer-kit.git?rev=e3c326dbd577736f22ef3934dac5b7e96d4ea85f#e3c326dbd577736f22ef3934dac5b7e96d4ea85f"
 
 [[package]]
 name = "fastrand"
@@ -2723,7 +2726,7 @@ checksum = "d6f6ff9a378485b298a5286656da665ba74413d36db0979633275d2e708145d4"
 
 [[package]]
 name = "repo-explorer"
-version = "0.1.0"
+version = "2026.11.0"
 dependencies = [
  "explorer-fs-core",
  "explorer-json-store",
