@@ -1,3 +1,4 @@
+mod os;
 mod screen;
 mod tree;
 
@@ -8,9 +9,8 @@ use crossterm::event::{
 use crossterm::execute;
 use ratatui::widgets::ListState;
 use repo_explorer_lib::{
-    adapters::{catalog::JsonCatalog, local::LocalWorkspace, os::SystemDesktop},
-    application::{copy_repository_path, open_repository, RepositoryService, DEFAULT_SCAN_DEPTH},
     domain::{RepositoryApp, RepositoryMetadata, RepositoryRecord, RepositoryScanProgress},
+    terminal::{repository_path, RepositoryService, DEFAULT_SCAN_DEPTH},
 };
 use std::{
     collections::HashSet,
@@ -36,6 +36,10 @@ fn main() -> ExitCode {
 }
 
 fn run() -> io::Result<()> {
+    if env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--version")) {
+        println!("repo-explorer {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
     if env::args_os()
         .nth(1)
         .as_deref()
@@ -115,25 +119,22 @@ impl Job {
     fn run(self, progress: impl FnMut(RepositoryScanProgress)) -> Result<Outcome, String> {
         match self {
             Self::Open { id, app } => {
-                open_repository(&LocalWorkspace, &SystemDesktop, &id, app)?;
+                os::SystemDesktop.open(&repository_path(&id)?, app)?;
                 return Ok(Outcome::Action(format!("Opened in {}", app.label())));
             }
             Self::Copy { id } => {
-                copy_repository_path(&LocalWorkspace, &SystemDesktop, &id)?;
+                os::SystemDesktop.copy(&repository_path(&id)?.to_string_lossy())?;
                 return Ok(Outcome::Action("Repository path copied".into()));
             }
             _ => {}
         }
 
-        let service = RepositoryService::new(
-            shared_catalog().map_err(|error| error.to_string())?,
-            LocalWorkspace,
-        );
+        let service = RepositoryService::new(shared_catalog().map_err(|error| error.to_string())?);
         match self {
             Self::Load => service.list().map(Outcome::Catalog),
-            Self::Scan { root, depth } => service
-                .scan(&root, depth, progress, |_| {})
-                .map(Outcome::Catalog),
+            Self::Scan { root, depth } => {
+                service.scan(&root, depth, progress).map(Outcome::Catalog)
+            }
             Self::Save { id, metadata } => service
                 .update_metadata(&id, metadata)
                 .map(|repository| Outcome::Saved(Box::new(repository))),
@@ -143,7 +144,7 @@ impl Job {
     }
 }
 
-fn shared_catalog() -> io::Result<JsonCatalog> {
+fn shared_catalog() -> io::Result<PathBuf> {
     let config: serde_json::Value =
         serde_json::from_str(include_str!("../../desktop/src-tauri/tauri.conf.json"))?;
     let identifier = config["identifier"]
@@ -151,7 +152,7 @@ fn shared_catalog() -> io::Result<JsonCatalog> {
         .ok_or_else(|| io::Error::other("Application identifier is missing"))?;
     let data_dir = dirs::data_dir()
         .ok_or_else(|| io::Error::other("Application data directory is unavailable"))?;
-    Ok(JsonCatalog::in_directory(data_dir.join(identifier)))
+    Ok(data_dir.join(identifier).join("repositories.json"))
 }
 
 enum Dialog {

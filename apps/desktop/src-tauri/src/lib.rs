@@ -1,6 +1,8 @@
-pub mod adapters;
-pub mod application;
-pub mod domain;
-
+mod application;
 #[cfg(feature = "desktop")]
-pub use adapters::tauri::run;
+mod desktop;
+pub mod domain;
+mod infrastructure;
+pub mod terminal;
+#[cfg(feature = "desktop")]
+pub use desktop::run;

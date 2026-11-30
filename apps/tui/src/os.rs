@@ -1,5 +1,4 @@
-use crate::application::DesktopActions;
-use crate::domain::RepositoryApp;
+use repo_explorer_lib::domain::RepositoryApp;
 use std::path::Path;
 
 #[cfg(target_os = "macos")]
@@ -10,9 +9,9 @@ use std::{
 
 pub struct SystemDesktop;
 
-impl DesktopActions for SystemDesktop {
+impl SystemDesktop {
     #[cfg(target_os = "macos")]
-    fn open(&self, path: &Path, app: RepositoryApp) -> Result<(), String> {
+    pub fn open(&self, path: &Path, app: RepositoryApp) -> Result<(), String> {
         let app_name = match app {
             RepositoryApp::Iterm2 => "iTerm",
             app => app.label(),
@@ -36,12 +35,12 @@ impl DesktopActions for SystemDesktop {
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn open(&self, _path: &Path, _app: RepositoryApp) -> Result<(), String> {
+    pub fn open(&self, _path: &Path, _app: RepositoryApp) -> Result<(), String> {
         Err("Opening a selected app is only supported on macOS.".into())
     }
 
     #[cfg(target_os = "macos")]
-    fn copy(&self, text: &str) -> Result<(), String> {
+    pub fn copy(&self, text: &str) -> Result<(), String> {
         let mut child = Command::new("pbcopy")
             .stdin(Stdio::piped())
             .stdout(Stdio::null())
@@ -63,7 +62,7 @@ impl DesktopActions for SystemDesktop {
     }
 
     #[cfg(not(target_os = "macos"))]
-    fn copy(&self, _text: &str) -> Result<(), String> {
+    pub fn copy(&self, _text: &str) -> Result<(), String> {
         Err("The system clipboard in this TUI is only supported on macOS.".into())
     }
 }

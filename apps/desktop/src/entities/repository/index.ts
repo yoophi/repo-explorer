@@ -1,5 +1,6 @@
 export {
   getAppInfo,
+  cancelRepositoryScan,
   listRepositories,
   openRepositoryInFinder,
   openRepositoryInTerminal,
@@ -9,8 +10,13 @@ export {
   type GitStatusSummary,
   type OpenRepositoryInTerminalRequest,
   type RepositoryScanProgress,
+  type RepositoryScanItem,
+  type RepositoryScanTerminal,
   type RepositoryRecord,
   type ScanRepositoriesRequest,
   type TerminalApp,
   type UpdateRepositoryMetadataRequest,
 } from "./api";
+export { ScanSession, installScanSubscriptions } from "./scan-session";
+export { discardPreview, displayedRepositories, type ScanViewStatus } from "./scan-view";
+export { selectVisibleRepository } from "./selection";

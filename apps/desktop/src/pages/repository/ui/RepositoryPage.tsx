@@ -17,17 +17,35 @@ import {
   Search,
   SquareTerminal,
 } from "lucide-react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSettings } from "@yoophi/settings-core/react";
+import { createSettingsDraft, editSettingsDraft, syncSettingsDraft, planSettingsDraft, confirmSettingsDraft } from "@yoophi/settings-core";
+import { ScanStatusPanel } from "@yoophi/ui-base/components/scan-status-panel";
+import { SettingsField, SettingsSection, SettingsStatus } from "@yoophi/settings-ui";
 import { Button } from "@yoophi/ui/components/button";
 import {
+  defaultRepoPreferences,
+  parseMaxDepthDraft,
+  repoPreferencesStore,
+} from "@/entities/preferences";
+import {
   getAppInfo,
+  cancelRepositoryScan,
+  ScanSession,
+  installScanSubscriptions,
+  displayedRepositories,
+  discardPreview,
   listRepositories,
   openRepositoryInFinder,
   openRepositoryInTerminal,
   scanRepositories,
+  selectVisibleRepository,
   updateRepositoryMetadata,
   type RepositoryRecord,
   type RepositoryScanProgress,
+  type RepositoryScanItem,
+  type RepositoryScanTerminal,
+  type ScanViewStatus,
   type TerminalApp,
 } from "@/entities/repository";
 
@@ -43,13 +61,15 @@ const terminalOptions: { app: TerminalApp; label: string }[] = [
   { app: "wezterm", label: "WezTerm" },
 ];
 
-const repositoryScannedEvent = "repository_scanned";
-const repositoryScanProgressEvent = "repository_scan_progress";
 
 export function RepositoryPage() {
   const queryClient = useQueryClient();
-  const [rootPath, setRootPath] = useState("/Users/yoophi/project");
-  const [maxDepth, setMaxDepth] = useState(4);
+  const preferences = useSettings(repoPreferencesStore);
+  const { rootPath, maxDepth } = preferences.value;
+  const [depthDraft, setDepthDraft] = useState(() => createSettingsDraft(maxDepth, String));
+  const depthDraftRef = useRef(depthDraft);
+  const maxDepthDraft = depthDraft.text;
+  const [depthError, setDepthError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRepositoryId, setSelectedRepositoryId] = useState<string | null>(null);
   const [expandedRepositoryIds, setExpandedRepositoryIds] = useState<Set<string>>(() => new Set());
@@ -57,11 +77,18 @@ export function RepositoryPage() {
   const [tagsText, setTagsText] = useState("");
   const [pinned, setPinned] = useState(false);
   const [scanProgress, setScanProgress] = useState<RepositoryScanProgress | null>(null);
+  const [scanTerminal, setScanTerminal] = useState<RepositoryScanTerminal | null>(null);
+  const [scanStatus, setScanStatus] = useState<ScanViewStatus>("idle");
+  const [scanError, setScanError] = useState<string | null>(null);
+  const [previewRepositories, setPreviewRepositories] = useState<RepositoryRecord[]>([]);
+  const previewItemsRef = useRef(new Map<string, RepositoryRecord>());
+  const previewTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [listenerReady, setListenerReady] = useState(false);
+  const scanSessionRef = useRef<ScanSession | null>(null);
   const [repositoryActionError, setRepositoryActionError] = useState<string | null>(null);
   const [repositoryActionPending, setRepositoryActionPending] = useState<string | null>(null);
   const [repositoryCopyMessage, setRepositoryCopyMessage] = useState<string | null>(null);
   const [repositoryCopyError, setRepositoryCopyError] = useState<string | null>(null);
-  const [scannedRepositoryIds, setScannedRepositoryIds] = useState<Set<string> | null>(null);
 
   const appInfoQuery = useQuery({
     queryKey: ["app-info"],
@@ -71,42 +98,13 @@ export function RepositoryPage() {
     queryKey: ["repositories"],
     queryFn: listRepositories,
   });
-  const repositoryCatalog = repositoriesQuery.data ?? [];
-  const repositories = useMemo(
-    () =>
-      scannedRepositoryIds
-        ? repositoryCatalog.filter((repository) => scannedRepositoryIds.has(repository.id))
-        : repositoryCatalog,
-    [repositoryCatalog, scannedRepositoryIds],
-  );
+  const repositories = displayedRepositories(repositoriesQuery.data ?? [], previewRepositories, scanStatus);
   const selectedRepository = useMemo(
     () => repositories.find((repository) => repository.id === selectedRepositoryId) ?? null,
     [repositories, selectedRepositoryId],
   );
   const tree = useMemo(() => buildRepositoryTree(repositories, searchQuery), [repositories, searchQuery]);
   const visibleRepositoryIds = useMemo(() => collectTreeIds(tree), [tree]);
-  const scanMutation = useMutation({
-    mutationFn: async () => {
-      await queryClient.cancelQueries({ queryKey: ["repositories"] });
-      setScannedRepositoryIds(new Set());
-      queryClient.setQueryData(["repositories"], []);
-      setSelectedRepositoryId(null);
-      setScanProgress({
-        phase: "started",
-        currentPath: rootPath,
-        visitedDirectories: 0,
-        discoveredRepositories: 0,
-        message: "Starting repository scan",
-      });
-      return scanRepositories({ rootPath, maxDepth });
-    },
-    onSuccess: (repositories) => {
-      setScannedRepositoryIds(new Set(repositories.map((repository) => repository.id)));
-      queryClient.setQueryData(["repositories"], repositories);
-      setExpandedRepositoryIds(new Set(repositories.map((repository) => repository.id)));
-      setSelectedRepositoryId((currentId) => currentId ?? repositories[0]?.id ?? null);
-    },
-  });
   const updateMetadataMutation = useMutation({
     mutationFn: () =>
       updateRepositoryMetadata({
@@ -126,65 +124,152 @@ export function RepositoryPage() {
   });
 
   useEffect(() => {
-    let mounted = true;
-    let unlistenProgress: (() => void) | undefined;
-    let unlistenRepositoryScanned: (() => void) | undefined;
+    updateDepthDraft(syncSettingsDraft(depthDraftRef.current, maxDepth, String));
+  }, [maxDepth]);
 
-    void listen<RepositoryScanProgress>(repositoryScanProgressEvent, (event) => {
-      if (mounted) {
-        setScanProgress(event.payload);
-      }
-    }).then((unsubscribe) => {
-      if (mounted) {
-        unlistenProgress = unsubscribe;
-      } else {
-        unsubscribe();
-      }
-    });
+  function updateDepthDraft(next: typeof depthDraft) {
+    depthDraftRef.current = next;
+    setDepthDraft(next);
+  }
 
-    void listen<RepositoryRecord>(repositoryScannedEvent, (event) => {
-      if (!mounted) {
-        return;
-      }
+  function commitMaxDepth(): number | null {
+    const confirmed = repoPreferencesStore.getSnapshot().value.maxDepth;
+    const current = syncSettingsDraft(depthDraftRef.current, confirmed, String);
+    const { value, needsWrite } = planSettingsDraft(current, parseMaxDepthDraft);
+    if (value === null) {
+      setDepthError("Max depth must be an integer from 0 to 20.");
+      return null;
+    }
+    setDepthError(null);
+    if (needsWrite && !repoPreferencesStore.update((current) => ({ ...current, maxDepth: value }))) {
+      return null;
+    }
+    updateDepthDraft(confirmSettingsDraft(current, value, String));
+    return value;
+  }
 
-      const repository = event.payload;
-      queryClient.setQueryData<RepositoryRecord[]>(["repositories"], (currentRepositories = []) =>
-        upsertRepository(currentRepositories, repository),
-      );
-      setScannedRepositoryIds((currentIds) => {
-        const nextIds = new Set(currentIds ?? []);
-        nextIds.add(repository.id);
-        return nextIds;
-      });
-      setExpandedRepositoryIds((currentIds) => {
-        const nextIds = new Set(currentIds);
-        nextIds.add(repository.id);
-        if (repository.parentId) {
-          nextIds.add(repository.parentId);
-        }
-        return nextIds;
-      });
-      setSelectedRepositoryId((currentId) => currentId ?? repository.id);
-    }).then((unsubscribe) => {
-      if (mounted) {
-        unlistenRepositoryScanned = unsubscribe;
-      } else {
-        unsubscribe();
+  function resetPreferences() {
+    if (!repoPreferencesStore.reset()) return;
+    updateDepthDraft(createSettingsDraft(defaultRepoPreferences.maxDepth, String));
+    setDepthError(null);
+  }
+
+  useEffect(() => {
+    let active = true;
+    let unsubscribeAll = () => {};
+    const clearPreview = () => {
+      if (previewTimerRef.current !== null) clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+      setPreviewRepositories(discardPreview(previewItemsRef.current));
+    };
+    setListenerReady(false);
+    setScanStatus("idle");
+    setScanError(null);
+    setScanProgress(null);
+    setScanTerminal(null);
+    clearPreview();
+    const session = new ScanSession(
+      { start: scanRepositories, cancel: cancelRepositoryScan },
+      {
+        onProgress: setScanProgress,
+        onItem: ({ repository }) => {
+          previewItemsRef.current.set(repository.id, repository);
+          if (previewTimerRef.current === null) {
+            previewTimerRef.current = setTimeout(() => {
+              previewTimerRef.current = null;
+              if (active) setPreviewRepositories([...previewItemsRef.current.values()]);
+            }, 50);
+          }
+        },
+        onTerminal: (terminal) => {
+          clearPreview();
+          setScanStatus("idle");
+          setScanTerminal(terminal);
+          if (terminal.status === "completed" && terminal.repositories) {
+            queryClient.setQueryData(["repositories"], terminal.repositories);
+            setExpandedRepositoryIds(new Set(terminal.repositories.map((repository) => repository.id)));
+            setSelectedRepositoryId((currentId) => currentId ?? terminal.repositories?.[0]?.id ?? null);
+          } else {
+            if (terminal.status === "failed") setScanError(terminal.error ?? "Repository scan failed");
+            void queryClient.invalidateQueries({ queryKey: ["repositories"] });
+          }
+        },
+        onStartError: (error) => {
+          clearPreview();
+          setScanStatus("idle");
+          setScanError(String(error));
+          void queryClient.invalidateQueries({ queryKey: ["repositories"] });
+        },
+        onCancelError: (error) => {
+          setScanStatus("running");
+          setScanError(`Could not cancel scan: ${String(error)}`);
+        },
+      },
+    );
+    const subscriptions = installScanSubscriptions([
+      listen<RepositoryScanProgress>("repository_scan_progress", (event) => session.progress(event.payload)),
+      listen<RepositoryScanItem>("repository_scan_item", (event) => session.item(event.payload)),
+      listen<RepositoryScanTerminal>("repository_scan_terminal", (event) => session.terminal(event.payload)),
+    ], () => active);
+    void subscriptions.then((release) => {
+      unsubscribeAll = release;
+      if (active) {
+        scanSessionRef.current = session;
+        setListenerReady(true);
       }
+    }).catch((error: unknown) => {
+      if (!active) return;
+      active = false;
+      session.dispose();
+      scanSessionRef.current = null;
+      unsubscribeAll();
+      clearPreview();
+      setScanError(`Could not subscribe to scan events: ${String(error)}`);
     });
 
     return () => {
-      mounted = false;
-      unlistenProgress?.();
-      unlistenRepositoryScanned?.();
+      active = false;
+      session.dispose();
+      if (scanSessionRef.current === session) scanSessionRef.current = null;
+      unsubscribeAll();
+      if (previewTimerRef.current !== null) clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+      discardPreview(previewItemsRef.current);
     };
   }, [queryClient]);
 
-  useEffect(() => {
-    if (!selectedRepository && repositories[0]) {
-      setSelectedRepositoryId(repositories[0].id);
+  function startScan() {
+    const session = scanSessionRef.current;
+    if (!session || !listenerReady) return;
+    const depth = commitMaxDepth();
+    if (depth === null) return;
+    const scanId = crypto.randomUUID();
+    if (!session.start({ scanId, rootPath: repoPreferencesStore.getSnapshot().value.rootPath, maxDepth: depth })) return;
+    setScanStatus("running");
+    setScanError(null);
+    setScanTerminal(null);
+    if (previewTimerRef.current !== null) clearTimeout(previewTimerRef.current);
+    previewTimerRef.current = null;
+    setPreviewRepositories(discardPreview(previewItemsRef.current));
+    setSelectedRepositoryId(null);
+    setScanProgress({
+      scanId,
+      phase: "started",
+      currentPath: rootPath,
+      visitedDirectories: 0,
+      discoveredRepositories: 0,
+      message: "Starting repository scan",
+    });
+  }
+
+  function cancelScan() {
+    if (scanSessionRef.current?.cancel()) {
+      if (previewTimerRef.current !== null) clearTimeout(previewTimerRef.current);
+      previewTimerRef.current = null;
+      setPreviewRepositories(discardPreview(previewItemsRef.current));
+      setScanStatus("cancelling");
     }
-  }, [repositories, selectedRepository]);
+  }
 
   useEffect(() => {
     setRepositoryActionError(null);
@@ -194,12 +279,9 @@ export function RepositoryPage() {
   }, [selectedRepositoryId]);
 
   useEffect(() => {
-    if (!selectedRepositoryId || visibleRepositoryIds.has(selectedRepositoryId)) {
-      return;
-    }
-
-    setSelectedRepositoryId(visibleRepositoryIds.values().next().value ?? null);
-  }, [selectedRepositoryId, visibleRepositoryIds]);
+    const orderedVisibleIds = [...visibleRepositoryIds];
+    setSelectedRepositoryId((current) => selectVisibleRepository(current, repositories, orderedVisibleIds));
+  }, [repositories, visibleRepositoryIds]);
 
   useEffect(() => {
     if (!selectedRepository) {
@@ -228,7 +310,7 @@ export function RepositoryPage() {
     });
 
     if (typeof selectedPath === "string") {
-      setRootPath(selectedPath);
+      repoPreferencesStore.update((current) => ({ ...current, rootPath: selectedPath }));
     }
   }
 
@@ -291,7 +373,6 @@ export function RepositoryPage() {
     });
   }
 
-  const scanError = scanMutation.error instanceof Error ? scanMutation.error.message : null;
   const listError =
     repositoriesQuery.error instanceof Error ? repositoriesQuery.error.message : null;
   const updateError =
@@ -300,188 +381,211 @@ export function RepositoryPage() {
   return (
     <main className="h-screen bg-background text-foreground">
       <Group className="h-full" id="repository-workspace-layout" orientation="horizontal">
-        <Panel
-          className="min-w-0"
-          defaultSize="420px"
-          groupResizeBehavior="preserve-pixel-size"
-          id="repository-navigation"
-          maxSize="640px"
-          minSize="280px"
-        >
-          <aside className="flex h-full min-h-0 flex-col bg-sidebar">
-            <div className="border-b p-4">
-              <div className="flex items-center gap-2 text-sm font-semibold">
-                <FolderGit2 className="size-4" />
-                Repo Explorer
-              </div>
+        <Panel className="min-w-0" defaultSize="420px" groupResizeBehavior="preserve-pixel-size" id="repository-navigation" maxSize="640px" minSize="280px">
+      <aside className="flex h-full min-h-0 flex-col bg-sidebar">
+        <div className="border-b p-4">
+          <div className="flex items-center gap-2 text-sm font-semibold">
+            <FolderGit2 className="size-4" />
+            Repo Explorer
+          </div>
 
-              <div className="mt-4 grid gap-3">
-                <label className="grid gap-1 text-xs font-medium text-muted-foreground" htmlFor="root-path">
-                  Directory
-                  <div className="flex gap-2">
-                    <input
-                      id="root-path"
-                      className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                      value={rootPath}
-                      onChange={(event) => setRootPath(event.target.value)}
-                    />
-                    <Button variant="outline" size="icon" onClick={() => void selectRootDirectory()}>
-                      <FolderGit2 className="size-4" />
-                    </Button>
-                  </div>
-                </label>
-
-                <div className="flex items-end gap-2">
-                  <label className="grid flex-1 gap-1 text-xs font-medium text-muted-foreground" htmlFor="max-depth">
-                    Max depth
-                    <input
-                      id="max-depth"
-                      className="h-8 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                      min={0}
-                      max={20}
-                      type="number"
-                      value={maxDepth}
-                      onChange={(event) => setMaxDepth(Number(event.target.value))}
-                    />
-                  </label>
-                  <Button disabled={!rootPath || scanMutation.isPending} onClick={() => scanMutation.mutate()}>
-                    <Search className="size-4" />
-                    Scan
+          <SettingsSection
+            title="Scan settings"
+            className="mt-4"
+            actions={<Button variant="ghost" size="sm" onClick={resetPreferences}>Reset settings</Button>}
+          >
+            <SettingsField label="Directory">
+              {(field) => (
+                <div className="flex gap-2">
+                  <input
+                    {...field}
+                    className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    value={rootPath}
+                    onChange={(event) => {
+                      repoPreferencesStore.update((current) => ({ ...current, rootPath: event.target.value }));
+                    }}
+                  />
+                  <Button variant="outline" size="icon" onClick={() => void selectRootDirectory()}>
+                    <FolderGit2 className="size-4" />
                   </Button>
                 </div>
+              )}
+            </SettingsField>
 
-                <label className="grid gap-1 text-xs font-medium text-muted-foreground" htmlFor="repo-search">
-                  Search
-                  <input
-                    id="repo-search"
-                    className="h-8 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                    placeholder="name, path, tag, origin, README"
-                    value={searchQuery}
-                    onChange={(event) => setSearchQuery(event.target.value)}
-                  />
-                </label>
-
-                {scanError ? <div className="text-xs text-red-600">{scanError}</div> : null}
-                {scanProgress ? (
-                  <ScanProgressPanel progress={scanProgress} isScanning={scanMutation.isPending} />
-                ) : null}
+            <div className="flex items-end gap-2">
+              <div className="flex-1">
+                <SettingsField label="Max depth">
+                  {(field) => (
+                    <input
+                      {...field}
+                      className="h-8 w-full rounded-md border bg-background px-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                      min={0}
+                      max={20}
+                      step={1}
+                      type="number"
+                      value={maxDepthDraft}
+                      onChange={(event) => {
+                        updateDepthDraft(editSettingsDraft(depthDraftRef.current, event.target.value, String));
+                        setDepthError(null);
+                      }}
+                      onBlur={() => {
+                        if (depthDraftRef.current.dirty) commitMaxDepth();
+                        else updateDepthDraft(syncSettingsDraft(depthDraftRef.current, repoPreferencesStore.getSnapshot().value.maxDepth, String));
+                      }}
+                    />
+                  )}
+                </SettingsField>
               </div>
-            </div>
-
-            <div className="flex items-center justify-between border-b px-4 py-2">
-              <span className="text-xs font-medium text-muted-foreground">
-                {visibleRepositoryIds.size} shown / {repositories.length} repos
-              </span>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                onClick={() => void repositoriesQuery.refetch()}
-                disabled={repositoriesQuery.isFetching}
-              >
-                <RefreshCw className="size-4" />
+              <Button disabled={!rootPath || parseMaxDepthDraft(maxDepthDraft) === null || !listenerReady || scanStatus !== "idle"} onClick={startScan}>
+                <Search className="size-4" />
+                Scan
               </Button>
             </div>
+            <SettingsStatus error={preferences.error ?? depthError} />
+          </SettingsSection>
 
-            {listError ? <div className="p-4 text-xs text-red-600">{listError}</div> : null}
+          <div className="mt-4 grid gap-3">
+            <label className="grid gap-1 text-xs font-medium text-muted-foreground" htmlFor="repo-search">
+              Search
+              <input
+                id="repo-search"
+                className="h-8 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                placeholder="name, path, tag, origin, README"
+                value={searchQuery}
+                onChange={(event) => setSearchQuery(event.target.value)}
+              />
+            </label>
 
-            <div className="min-h-0 flex-1 overflow-auto">
-              {tree.length > 0 ? (
-                tree.map((node) =>
-                  renderRepositoryTreeNode({
-                    node,
-                    depth: 0,
-                    expandedRepositoryIds,
-                    selectedRepositoryId,
-                    onSelect: setSelectedRepositoryId,
-                    onToggle: toggleExpanded,
-                  }),
-                )
-              ) : (
-                <div className="p-4 text-sm text-muted-foreground">No repositories found.</div>
-              )}
+            {scanError ? <div className="text-xs text-red-600">{scanError}</div> : null}
+            {scanProgress ? (
+              <ScanProgressPanel
+                progress={scanProgress}
+                status={scanStatus}
+                terminal={scanTerminal}
+                onCancel={cancelScan}
+                onRetry={startScan}
+                retryDisabled={!rootPath || parseMaxDepthDraft(maxDepthDraft) === null || !listenerReady}
+              />
+            ) : null}
+          </div>
+        </div>
+
+        <div className="flex items-center justify-between border-b px-4 py-2">
+          <span className="text-xs font-medium text-muted-foreground">
+            {visibleRepositoryIds.size} shown / {repositories.length} repos{scanStatus === "running" ? " · Preview" : ""}
+          </span>
+          <Button
+            variant="ghost"
+            size="icon-sm"
+            onClick={() => void repositoriesQuery.refetch()}
+            disabled={repositoriesQuery.isFetching}
+          >
+            <RefreshCw className="size-4" />
+          </Button>
+        </div>
+
+        {listError ? <div className="p-4 text-xs text-red-600">{listError}</div> : null}
+
+        <div className="min-h-0 flex-1 overflow-auto">
+          {tree.length > 0 ? (
+            tree.map((node) =>
+              renderRepositoryTreeNode({
+                node,
+                depth: 0,
+                expandedRepositoryIds,
+                selectedRepositoryId,
+                onSelect: setSelectedRepositoryId,
+                onToggle: toggleExpanded,
+              }),
+            )
+          ) : (
+            <div className="p-4 text-sm text-muted-foreground">No repositories found.</div>
+          )}
+        </div>
+      </aside>
+      </Panel>
+      <Separator className="w-1 cursor-col-resize bg-border transition-colors hover:bg-ring" id="repository-layout-resizer" />
+      <Panel className="min-w-0" id="repository-detail" minSize="360px">
+      <section className="flex h-full min-h-0 min-w-0 flex-col">
+        <header className="flex h-12 items-center justify-between border-b px-4">
+          <div>
+            <h1 className="text-sm font-semibold">Repository Workspace</h1>
+            <p className="text-xs text-muted-foreground">
+              {appInfoQuery.data
+                ? `${appInfoQuery.data.name} ${appInfoQuery.data.version}`
+                : "Local repository catalog"}
+            </p>
+          </div>
+          <Button variant="outline" size="icon" onClick={() => void appInfoQuery.refetch()}>
+            <RefreshCw className="size-4" />
+          </Button>
+        </header>
+
+        <div className="min-h-0 flex-1 overflow-auto p-6">
+          {selectedRepository ? (
+            <RepositoryDetail
+              actionError={repositoryActionError}
+              actionPending={repositoryActionPending}
+              copyError={repositoryCopyError}
+              copyMessage={repositoryCopyMessage}
+              onCopyPath={handleCopyRepositoryPath}
+              onOpenFinder={handleOpenRepositoryInFinder}
+              onOpenTerminal={handleOpenRepositoryInTerminal}
+              description={description}
+              pinned={pinned}
+              repository={selectedRepository}
+              tagsText={tagsText}
+              updateError={updateError}
+              updatePending={updateMetadataMutation.isPending}
+              preview={scanStatus === "running"}
+              onDescriptionChange={setDescription}
+              onPinnedChange={setPinned}
+              onSave={() => updateMetadataMutation.mutate()}
+              onTagsTextChange={setTagsText}
+            />
+          ) : (
+            <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
+              Scan a directory to build the repository tree.
             </div>
-          </aside>
-        </Panel>
-
-        <Separator
-          className="w-1 cursor-col-resize bg-border transition-colors hover:bg-ring"
-          id="repository-layout-resizer"
-        />
-
-        <Panel className="min-w-0" id="repository-detail" minSize="360px">
-          <section className="flex h-full min-h-0 min-w-0 flex-col">
-            <header className="flex h-12 shrink-0 items-center justify-between border-b px-4">
-              <div>
-                <h1 className="text-sm font-semibold">Repository Workspace</h1>
-                <p className="text-xs text-muted-foreground">
-                  {appInfoQuery.data
-                    ? `${appInfoQuery.data.name} ${appInfoQuery.data.version}`
-                    : "Local repository catalog"}
-                </p>
-              </div>
-              <Button variant="outline" size="icon" onClick={() => void appInfoQuery.refetch()}>
-                <RefreshCw className="size-4" />
-              </Button>
-            </header>
-
-            <div className="min-h-0 flex-1 overflow-auto p-6">
-              {selectedRepository ? (
-                <RepositoryDetail
-                  actionError={repositoryActionError}
-                  actionPending={repositoryActionPending}
-                  copyError={repositoryCopyError}
-                  copyMessage={repositoryCopyMessage}
-                  description={description}
-                  pinned={pinned}
-                  repository={selectedRepository}
-                  tagsText={tagsText}
-                  updateError={updateError}
-                  updatePending={updateMetadataMutation.isPending}
-                  onDescriptionChange={setDescription}
-                  onCopyPath={handleCopyRepositoryPath}
-                  onOpenFinder={handleOpenRepositoryInFinder}
-                  onOpenTerminal={handleOpenRepositoryInTerminal}
-                  onPinnedChange={setPinned}
-                  onSave={() => updateMetadataMutation.mutate()}
-                  onTagsTextChange={setTagsText}
-                />
-              ) : (
-                <div className="flex h-full items-center justify-center text-sm text-muted-foreground">
-                  Scan a directory to build the repository tree.
-                </div>
-              )}
-            </div>
-          </section>
-        </Panel>
+          )}
+        </div>
+      </section>
+      </Panel>
       </Group>
     </main>
   );
 }
 
 function ScanProgressPanel({
-  isScanning,
   progress,
+  status,
+  terminal,
+  onCancel,
+  onRetry,
+  retryDisabled,
 }: {
-  isScanning: boolean;
   progress: RepositoryScanProgress;
+  status: "idle" | "running" | "cancelling";
+  terminal: RepositoryScanTerminal | null;
+  onCancel: () => void;
+  onRetry: () => void;
+  retryDisabled: boolean;
 }) {
   return (
-    <div className="rounded-md border bg-background p-3 text-xs">
-      <div className="flex items-center justify-between gap-2">
-        <span className="font-medium">
-          {isScanning || progress.phase !== "finished" ? "Scanning repositories" : "Scan complete"}
-        </span>
-        <span className="rounded-sm bg-secondary px-1.5 py-0.5">{progress.phase}</span>
-      </div>
-      <div className="mt-2 grid grid-cols-2 gap-2 text-muted-foreground">
-        <div>Visited: {progress.visitedDirectories}</div>
-        <div>Found: {progress.discoveredRepositories}</div>
-      </div>
-      {progress.currentPath ? (
-        <div className="mt-2 break-all text-muted-foreground">{progress.currentPath}</div>
-      ) : null}
-      {progress.message ? <div className="mt-2 text-muted-foreground">{progress.message}</div> : null}
-    </div>
+    <ScanStatusPanel
+      className="text-xs"
+      phase={terminal?.status === "completed" ? "Scan complete" : status === "cancelling" ? "Cancelling scan" : status === "idle" ? "Scan stopped" : "Scanning repositories"}
+      status={terminal?.status ?? progress.phase}
+      counts={[{ key: "visited", label: "Visited", value: progress.visitedDirectories }, { key: "found", label: "Found", value: progress.discoveredRepositories }]}
+      path={progress.currentPath}
+      message={progress.message}
+      onCancel={status === "idle" ? undefined : onCancel}
+      cancelDisabled={status === "cancelling"}
+      cancelLabel="Cancel"
+      onRetry={status === "idle" ? onRetry : undefined}
+      retryDisabled={retryDisabled}
+      retryLabel="Scan again"
+    />
   );
 }
 
@@ -496,6 +600,7 @@ function RepositoryDetail({
   tagsText,
   updateError,
   updatePending,
+  preview,
   onDescriptionChange,
   onCopyPath,
   onOpenFinder,
@@ -514,6 +619,7 @@ function RepositoryDetail({
   tagsText: string;
   updateError: string | null;
   updatePending: boolean;
+  preview: boolean;
   onDescriptionChange: (description: string) => void;
   onCopyPath: (repository: RepositoryRecord) => Promise<void>;
   onOpenFinder: (repository: RepositoryRecord) => Promise<void>;
@@ -605,6 +711,7 @@ function RepositoryDetail({
         </div>
         {copyMessage ? <div className="mt-2 text-xs text-emerald-600">{copyMessage}</div> : null}
         {copyError ? <div className="mt-2 text-xs text-red-600">{copyError}</div> : null}
+        {preview ? <div className="mt-2 text-xs text-muted-foreground">Scan preview · metadata editing is available after completion.</div> : null}
         {repository.originUrl ? (
           <div className="mt-2 flex items-center gap-2 break-all text-sm">
             <GitBranch className="size-4 shrink-0" />
@@ -626,6 +733,7 @@ function RepositoryDetail({
         <label className="grid gap-1 text-sm font-medium">
           Description
           <textarea
+            disabled={preview}
             className="min-h-24 resize-y rounded-md border bg-background p-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             value={description}
             onChange={(event) => onDescriptionChange(event.target.value)}
@@ -635,6 +743,7 @@ function RepositoryDetail({
         <label className="grid gap-1 text-sm font-medium">
           Tags
           <input
+            disabled={preview}
             className="h-8 rounded-md border bg-background px-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             placeholder="client, archived, infra"
             value={tagsText}
@@ -645,6 +754,7 @@ function RepositoryDetail({
         <label className="flex items-center gap-2 text-sm">
           <input
             checked={pinned}
+            disabled={preview}
             className="size-4"
             type="checkbox"
             onChange={(event) => onPinnedChange(event.target.checked)}
@@ -655,7 +765,7 @@ function RepositoryDetail({
         {updateError ? <div className="text-xs text-red-600">{updateError}</div> : null}
 
         <div>
-          <Button disabled={updatePending} onClick={onSave}>
+          <Button disabled={updatePending || preview} onClick={onSave}>
             <Check className="size-4" />
             Save metadata
           </Button>
@@ -859,13 +969,27 @@ function repositoryMatches(repository: RepositoryRecord, query: string) {
     .includes(query);
 }
 
-function upsertRepository(repositories: RepositoryRecord[], repository: RepositoryRecord) {
-  const repositoryIndex = repositories.findIndex((currentRepository) => currentRepository.id === repository.id);
-  if (repositoryIndex === -1) {
-    return [...repositories, repository];
-  }
+function sortTreeNodes(nodes: RepositoryTreeNode[]) {
+  nodes.sort((left, right) =>
+    Number(right.repository.metadata.pinned) - Number(left.repository.metadata.pinned) ||
+    left.repository.name.localeCompare(right.repository.name) ||
+    left.repository.path.localeCompare(right.repository.path),
+  );
 
-  return repositories.map((currentRepository, index) => (index === repositoryIndex ? repository : currentRepository));
+  for (const node of nodes) {
+    sortTreeNodes(node.children);
+  }
+}
+
+function collectTreeIds(nodes: RepositoryTreeNode[]) {
+  const ids = new Set<string>();
+  const visit = (node: RepositoryTreeNode) => {
+    ids.add(node.repository.id);
+    node.children.forEach(visit);
+  };
+
+  nodes.forEach(visit);
+  return ids;
 }
 
 async function copyTextToClipboard(text: string) {
@@ -889,27 +1013,4 @@ async function copyTextToClipboard(text: string) {
   } finally {
     document.body.removeChild(textarea);
   }
-}
-
-function sortTreeNodes(nodes: RepositoryTreeNode[]) {
-  nodes.sort((left, right) =>
-    Number(right.repository.metadata.pinned) - Number(left.repository.metadata.pinned) ||
-    left.repository.name.localeCompare(right.repository.name) ||
-    left.repository.path.localeCompare(right.repository.path),
-  );
-
-  for (const node of nodes) {
-    sortTreeNodes(node.children);
-  }
-}
-
-function collectTreeIds(nodes: RepositoryTreeNode[]) {
-  const ids = new Set<string>();
-  const visit = (node: RepositoryTreeNode) => {
-    ids.add(node.repository.id);
-    node.children.forEach(visit);
-  };
-
-  nodes.forEach(visit);
-  return ids;
 }
