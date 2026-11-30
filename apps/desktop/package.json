@@ -9,7 +9,8 @@
     "storybook": "storybook dev -p 6006",
     "build-storybook": "storybook build",
     "preview": "vite preview",
-    "tauri": "tauri"
+    "tauri": "tauri",
+    "tui": "cargo run --locked --manifest-path ../tui/Cargo.toml --"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.0",

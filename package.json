@@ -8,7 +8,8 @@
     "build-storybook": "pnpm --filter desktop build-storybook",
     "typecheck": "pnpm -r exec tsc --noEmit",
     "tauri": "pnpm --filter desktop tauri",
-    "tauri:dev": "node scripts/tauri-dev.mjs"
+    "tauri:dev": "node scripts/tauri-dev.mjs",
+    "tui": "cargo run --locked --manifest-path apps/tui/Cargo.toml --"
   },
   "devDependencies": {
     "typescript": "~5.8.3"
