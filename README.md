@@ -34,9 +34,11 @@ pnpm dev
 pnpm typecheck
 pnpm test
 pnpm build
-cargo test --manifest-path apps/desktop/src-tauri/Cargo.toml
+cargo gc test --manifest-path apps/desktop/src-tauri/Cargo.toml
 pnpm tauri build
 ```
+
+Cargo 명령은 빌드 산출물(`target/`) 증가를 막기 위해 [cargo-gc](https://github.com/leostera/cargo-gc)로 실행합니다. `brew tap leostera/cargo-gc https://github.com/leostera/cargo-gc && brew install leostera/cargo-gc/cargo-gc` 또는 `cargo install cargo-gc --locked`로 설치합니다.
 
 `pnpm build`는 프론트엔드 타입 검사·번들 생성이며 네이티브 패키징은 `pnpm tauri build`입니다.
 
@@ -102,7 +104,7 @@ TUI 릴리스 버전은 CalVer `YYYY.M.PATCH`를 사용합니다. 월의 첫 릴
 프로젝트 루트 또는 `apps/desktop`에서 `pnpm run tui`를 실행합니다. 터미널 앱 빌드에는 Rust 1.88 이상이 필요합니다. pnpm 없이 실행할 때는 아래 명령을 사용합니다. 다른 디렉터리에서 실행할 때는 `--manifest-path`에 `apps/tui/Cargo.toml`의 절대 경로를 지정합니다.
 
 ```sh
-cargo run --locked --manifest-path apps/tui/Cargo.toml
+cargo gc run --locked --manifest-path apps/tui/Cargo.toml
 ```
 
 | 키 | 기능 |
