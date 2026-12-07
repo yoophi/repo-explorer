@@ -119,3 +119,25 @@ cargo gc run --locked --manifest-path apps/tui/Cargo.toml
 | `?`, `q` | 키 도움말, 종료 |
 
 좁은 터미널에서는 `Enter`로 상세 화면을 열고 `Esc`로 목록에 돌아갑니다. 입력 필드는 `Ctrl+U`로 비울 수 있습니다. 스캔이 끝나면 이번에 찾은 저장소를 표시하며, `r`로 전체 카탈로그를 다시 볼 수 있습니다. 설명, 태그, 고정 여부는 저장소의 기존 `.repo-explorer.json`에 저장됩니다.
+
+## Versioning
+
+앱 버전은 **CalVer `YYYY.MM.PATCH`** 를 사용한다.
+
+- `YYYY`: 릴리스 연도 (예: `2026`)
+- `MM`: 릴리스 월. **leading zero를 붙이지 않는다** (9월 → `9`)
+  - Cargo와 Tauri는 버전을 semver로 검증하며, semver는 leading zero를 허용하지 않는다.
+    `2026.09.0`은 `invalid leading zero in minor version number` 오류로 빌드가 실패한다.
+- `PATCH`: 해당 월의 릴리스 순번. 매달 `0`부터 시작해 릴리스할 때마다 1씩 증가시킨다.
+
+예: `2026.9.0` → `2026.9.1` → (10월 첫 릴리스) `2026.10.0`
+
+### 버전을 갱신하는 파일
+
+릴리스 시 아래 세 파일의 버전을 동일하게 맞춘다.
+
+- `apps/desktop/src-tauri/Cargo.toml`
+- `apps/desktop/src-tauri/tauri.conf.json`
+- `apps/desktop/package.json`
+
+`packages/ui`는 배포 대상이 아닌 내부 workspace 라이브러리이므로 CalVer를 적용하지 않는다.
