@@ -10,6 +10,7 @@ let repositories: RepositoryRecord[] = [
     parentId: null,
     isWorktree: false,
     originUrl: "git@github.com:yoophi/repo-explorer.git",
+    gitStatus: { uncommittedChanges: 2, ahead: 1, behind: 0, hasUpstream: true },
     readme: {
       path: "/Users/yoophi/project/repo-explorer/README.md",
       content: "# Repo Explorer\n\nLocal repository catalog app.",
@@ -30,6 +31,7 @@ let repositories: RepositoryRecord[] = [
     parentId: null,
     isWorktree: false,
     originUrl: "git@github.com:yoophi/tauri-git-explorer.git",
+    gitStatus: { uncommittedChanges: 0, ahead: 0, behind: 1, hasUpstream: true },
     readme: null,
     metadata: {
       description: "",
@@ -47,6 +49,7 @@ let repositories: RepositoryRecord[] = [
     parentId: "/Users/yoophi/project/tauri-git-explorer",
     isWorktree: true,
     originUrl: "git@github.com:yoophi/tauri-git-explorer.git",
+    gitStatus: { uncommittedChanges: 0, ahead: 0, behind: 0, hasUpstream: false },
     readme: null,
     metadata: {
       description: "Linked worktree for feature work",

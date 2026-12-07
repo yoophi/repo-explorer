@@ -13,16 +13,17 @@
     "tui": "cargo gc run --locked --manifest-path ../tui/Cargo.toml --"
   },
   "dependencies": {
+    "@shadcn-daisy/ui": "link:../../../shadcn-daisy-theme/packages/ui",
     "@tailwindcss/vite": "^4.3.0",
     "@tanstack/react-query": "^5.101.0",
     "@tauri-apps/api": "^2",
     "@tauri-apps/plugin-dialog": "^2",
     "@tauri-apps/plugin-opener": "^2",
-    "@yoophi/ui": "workspace:*",
-    "@yoophi/settings-core": "link:../../../explorer-kit/packages/settings-core",
-    "@yoophi/settings-ui": "link:../../../explorer-kit/packages/settings-ui",
     "@yoophi/collection-core": "link:../../../explorer-kit/packages/collection-core",
     "@yoophi/scan-client": "link:../../../explorer-kit/packages/scan-client",
+    "@yoophi/settings-core": "link:../../../explorer-kit/packages/settings-core",
+    "@yoophi/settings-ui": "link:../../../explorer-kit/packages/settings-ui",
+    "@yoophi/ui": "workspace:*",
     "@yoophi/ui-base": "link:../../../explorer-kit/packages/ui-base",
     "@yoophi/ui-radix": "link:../../../explorer-kit/packages/ui-radix",
     "lucide-react": "^1.17.0",
@@ -30,7 +31,8 @@
     "react-dom": "^19.1.0",
     "react-resizable-panels": "^4.12.0",
     "react-router": "^7.17.0",
-    "tailwindcss": "^4.3.0"
+    "tailwindcss": "^4.3.0",
+    "zustand": "^5.0.15"
   },
   "devDependencies": {
     "@storybook/addon-a11y": "^10.4.6",

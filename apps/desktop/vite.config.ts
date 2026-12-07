@@ -16,12 +16,16 @@ export default defineConfig(() => ({
     },
   },
   optimizeDeps: {
-    exclude: ["@yoophi/ui", "@yoophi/ui-base", "@yoophi/ui-radix", "@yoophi/settings-core", "@yoophi/settings-ui", "@yoophi/scan-client", "@yoophi/collection-core"],
+    exclude: ["@shadcn-daisy/ui", "@yoophi/ui", "@yoophi/ui-base", "@yoophi/ui-radix", "@yoophi/settings-core", "@yoophi/settings-ui", "@yoophi/scan-client", "@yoophi/collection-core"],
   },
   clearScreen: false,
   server: {
     fs: {
-      allow: [path.resolve(__dirname, "../.."), path.resolve(__dirname, "../../../explorer-kit")],
+      allow: [
+        path.resolve(__dirname, "../.."),
+        path.resolve(__dirname, "../../../explorer-kit"),
+        path.resolve(__dirname, "../../../shadcn-daisy-theme"),
+      ],
     },
     port,
     strictPort,

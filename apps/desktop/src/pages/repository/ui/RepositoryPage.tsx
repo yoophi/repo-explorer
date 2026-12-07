@@ -22,7 +22,8 @@ import { useSettings } from "@yoophi/settings-core/react";
 import { createSettingsDraft, editSettingsDraft, syncSettingsDraft, planSettingsDraft, confirmSettingsDraft } from "@yoophi/settings-core";
 import { ScanStatusPanel } from "@yoophi/ui-base/components/scan-status-panel";
 import { SettingsField, SettingsSection, SettingsStatus } from "@yoophi/settings-ui";
-import { Button } from "@yoophi/ui/components/button";
+import { Badge, Button, Input } from "@shadcn-daisy/ui";
+import { ThemeSelector, useThemePreference } from "@/features/choose-theme";
 import {
   defaultRepoPreferences,
   parseMaxDepthDraft,
@@ -63,6 +64,8 @@ const terminalOptions: { app: TerminalApp; label: string }[] = [
 
 
 export function RepositoryPage() {
+  const theme = useThemePreference((state) => state.theme);
+  const chooseTheme = useThemePreference((state) => state.chooseTheme);
   const queryClient = useQueryClient();
   const preferences = useSettings(repoPreferencesStore);
   const { rootPath, maxDepth } = preferences.value;
@@ -384,28 +387,30 @@ export function RepositoryPage() {
         <Panel className="min-w-0" defaultSize="420px" groupResizeBehavior="preserve-pixel-size" id="repository-navigation" maxSize="640px" minSize="280px">
       <aside className="flex h-full min-h-0 flex-col bg-sidebar">
         <div className="border-b p-4">
-          <div className="flex items-center gap-2 text-sm font-semibold">
-            <FolderGit2 className="size-4" />
+          <div className="flex items-center gap-2.5 text-base font-semibold tracking-tight">
+            <span className="grid size-8 place-items-center rounded-md bg-primary text-primary-foreground">
+              <FolderGit2 aria-hidden="true" className="size-4" />
+            </span>
             Repo Explorer
           </div>
 
           <SettingsSection
             title="Scan settings"
-            className="mt-4"
-            actions={<Button variant="ghost" size="sm" onClick={resetPreferences}>Reset settings</Button>}
+            className="mt-5 rounded-lg border bg-card p-3"
+            actions={<Button variant="ghost" size="xs" onClick={resetPreferences}>Reset settings</Button>}
           >
             <SettingsField label="Directory">
               {(field) => (
                 <div className="flex gap-2">
-                  <input
+                  <Input
                     {...field}
-                    className="h-8 min-w-0 flex-1 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                    className="h-8 flex-1 px-2 text-sm"
                     value={rootPath}
                     onChange={(event) => {
                       repoPreferencesStore.update((current) => ({ ...current, rootPath: event.target.value }));
                     }}
                   />
-                  <Button variant="outline" size="icon" onClick={() => void selectRootDirectory()}>
+                  <Button variant="outline" size="icon-sm" aria-label="Choose directory" onClick={() => void selectRootDirectory()}>
                     <FolderGit2 className="size-4" />
                   </Button>
                 </div>
@@ -416,9 +421,9 @@ export function RepositoryPage() {
               <div className="flex-1">
                 <SettingsField label="Max depth">
                   {(field) => (
-                    <input
+                    <Input
                       {...field}
-                      className="h-8 w-full rounded-md border bg-background px-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                      className="h-8 px-2 text-sm"
                       min={0}
                       max={20}
                       step={1}
@@ -436,7 +441,7 @@ export function RepositoryPage() {
                   )}
                 </SettingsField>
               </div>
-              <Button disabled={!rootPath || parseMaxDepthDraft(maxDepthDraft) === null || !listenerReady || scanStatus !== "idle"} onClick={startScan}>
+              <Button size="sm" disabled={!rootPath || parseMaxDepthDraft(maxDepthDraft) === null || !listenerReady || scanStatus !== "idle"} onClick={startScan}>
                 <Search className="size-4" />
                 Scan
               </Button>
@@ -447,16 +452,19 @@ export function RepositoryPage() {
           <div className="mt-4 grid gap-3">
             <label className="grid gap-1 text-xs font-medium text-muted-foreground" htmlFor="repo-search">
               Search
-              <input
-                id="repo-search"
-                className="h-8 rounded-md border bg-background px-2 text-sm font-normal text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
-                placeholder="name, path, tag, origin, README"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-              />
+              <span className="relative">
+                <Search aria-hidden="true" className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2" />
+                <Input
+                  id="repo-search"
+                  className="h-8 pl-8 text-sm font-normal"
+                  placeholder="name, path, tag, origin, README"
+                  value={searchQuery}
+                  onChange={(event) => setSearchQuery(event.target.value)}
+                />
+              </span>
             </label>
 
-            {scanError ? <div className="text-xs text-red-600">{scanError}</div> : null}
+            {scanError ? <div className="text-xs text-destructive">{scanError}</div> : null}
             {scanProgress ? (
               <ScanProgressPanel
                 progress={scanProgress}
@@ -477,6 +485,7 @@ export function RepositoryPage() {
           <Button
             variant="ghost"
             size="icon-sm"
+            aria-label="Refresh repositories"
             onClick={() => void repositoriesQuery.refetch()}
             disabled={repositoriesQuery.isFetching}
           >
@@ -484,7 +493,7 @@ export function RepositoryPage() {
           </Button>
         </div>
 
-        {listError ? <div className="p-4 text-xs text-red-600">{listError}</div> : null}
+        {listError ? <div className="p-4 text-xs text-destructive">{listError}</div> : null}
 
         <div className="min-h-0 flex-1 overflow-auto">
           {tree.length > 0 ? (
@@ -507,21 +516,24 @@ export function RepositoryPage() {
       <Separator className="w-1 cursor-col-resize bg-border transition-colors hover:bg-ring" id="repository-layout-resizer" />
       <Panel className="min-w-0" id="repository-detail" minSize="360px">
       <section className="flex h-full min-h-0 min-w-0 flex-col">
-        <header className="flex h-12 items-center justify-between border-b px-4">
-          <div>
-            <h1 className="text-sm font-semibold">Repository Workspace</h1>
-            <p className="text-xs text-muted-foreground">
+        <header className="flex min-h-15 shrink-0 items-center justify-between gap-3 border-b bg-card px-4">
+          <div className="min-w-0">
+            <h1 className="truncate text-sm font-semibold">Repository Workspace</h1>
+            <p className="truncate text-xs text-muted-foreground">
               {appInfoQuery.data
                 ? `${appInfoQuery.data.name} ${appInfoQuery.data.version}`
                 : "Local repository catalog"}
             </p>
           </div>
-          <Button variant="outline" size="icon" onClick={() => void appInfoQuery.refetch()}>
-            <RefreshCw className="size-4" />
-          </Button>
+          <div className="flex shrink-0 items-center gap-2">
+            <ThemeSelector theme={theme} onChange={chooseTheme} />
+            <Button variant="outline" size="icon-sm" aria-label="Refresh app info" onClick={() => void appInfoQuery.refetch()}>
+              <RefreshCw className="size-4" />
+            </Button>
+          </div>
         </header>
 
-        <div className="min-h-0 flex-1 overflow-auto p-6">
+        <div className="min-h-0 flex-1 overflow-auto bg-muted/35 p-6">
           {selectedRepository ? (
             <RepositoryDetail
               actionError={repositoryActionError}
@@ -636,21 +648,22 @@ function RepositoryDetail({
   }
 
   return (
-    <div className="grid max-w-5xl gap-5">
-      <div>
+    <div className="mx-auto grid max-w-5xl gap-4">
+      <div className="rounded-lg border bg-card p-4">
         <div className="flex min-w-0 items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex min-w-0 items-center gap-2">
-              <h2 className="truncate text-xl font-semibold">{repository.name}</h2>
+              <h2 className="truncate text-xl font-semibold tracking-tight">{repository.name}</h2>
               {repository.metadata.pinned ? <Pin className="size-4 shrink-0" /> : null}
               {repository.isWorktree ? (
-                <span className="shrink-0 rounded-sm bg-secondary px-1.5 py-0.5 text-xs">worktree</span>
+                <Badge variant="secondary">worktree</Badge>
               ) : null}
             </div>
           </div>
 
           <div className="relative shrink-0">
             <Button
+              aria-label="Repository actions"
               aria-expanded={actionsOpen}
               aria-haspopup="menu"
               variant="outline"
@@ -662,7 +675,7 @@ function RepositoryDetail({
 
             {actionsOpen ? (
               <div
-                className="absolute right-0 top-9 z-10 w-52 overflow-hidden rounded-md border bg-card p-1 text-sm shadow-lg"
+                className="absolute right-0 top-9 z-10 w-52 overflow-hidden rounded-lg border bg-popover p-1 text-sm text-popover-foreground shadow-lg"
                 role="menu"
               >
                 <button
@@ -698,7 +711,7 @@ function RepositoryDetail({
           </div>
         </div>
         <div className="mt-2 flex min-w-0 flex-wrap items-center gap-2">
-          <div className="min-w-0 flex-1 break-all text-sm text-muted-foreground">{repository.path}</div>
+          <div className="min-w-0 flex-1 break-all font-mono text-xs text-muted-foreground">{repository.path}</div>
           <Button
             variant="outline"
             size="sm"
@@ -709,8 +722,8 @@ function RepositoryDetail({
             경로 복사
           </Button>
         </div>
-        {copyMessage ? <div className="mt-2 text-xs text-emerald-600">{copyMessage}</div> : null}
-        {copyError ? <div className="mt-2 text-xs text-red-600">{copyError}</div> : null}
+        {copyMessage ? <div className="mt-2 text-xs text-foreground">{copyMessage}</div> : null}
+        {copyError ? <div className="mt-2 text-xs text-destructive">{copyError}</div> : null}
         {preview ? <div className="mt-2 text-xs text-muted-foreground">Scan preview · metadata editing is available after completion.</div> : null}
         {repository.originUrl ? (
           <div className="mt-2 flex items-center gap-2 break-all text-sm">
@@ -720,15 +733,15 @@ function RepositoryDetail({
         ) : (
           <div className="mt-2 text-sm text-muted-foreground">No git origin configured.</div>
         )}
-        {actionError ? <div className="mt-2 text-xs text-red-600">{actionError}</div> : null}
+        {actionError ? <div className="mt-2 text-xs text-destructive">{actionError}</div> : null}
       </div>
 
-      <div className="grid gap-4 rounded-md border bg-card p-4">
+      <div className="grid gap-4 rounded-lg border bg-card p-4">
         <div className="flex items-center gap-2 text-sm font-semibold">
           <FileJson className="size-4" />
           Metadata
         </div>
-        <div className="break-all text-xs text-muted-foreground">{repository.metadataPath}</div>
+        <div className="break-all font-mono text-xs text-muted-foreground">{repository.metadataPath}</div>
 
         <label className="grid gap-1 text-sm font-medium">
           Description
@@ -742,9 +755,9 @@ function RepositoryDetail({
 
         <label className="grid gap-1 text-sm font-medium">
           Tags
-          <input
+          <Input
             disabled={preview}
-            className="h-8 rounded-md border bg-background px-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+            className="h-8 px-2 text-sm font-normal"
             placeholder="client, archived, infra"
             value={tagsText}
             onChange={(event) => onTagsTextChange(event.target.value)}
@@ -755,14 +768,14 @@ function RepositoryDetail({
           <input
             checked={pinned}
             disabled={preview}
-            className="size-4"
+            className="size-4 accent-primary"
             type="checkbox"
             onChange={(event) => onPinnedChange(event.target.checked)}
           />
           Pinned
         </label>
 
-        {updateError ? <div className="text-xs text-red-600">{updateError}</div> : null}
+        {updateError ? <div className="text-xs text-destructive">{updateError}</div> : null}
 
         <div>
           <Button disabled={updatePending || preview} onClick={onSave}>
@@ -772,7 +785,7 @@ function RepositoryDetail({
         </div>
       </div>
 
-      <div className="rounded-md border bg-card">
+      <div className="rounded-lg border bg-card">
         <div className="flex items-center gap-2 border-b px-4 py-3 text-sm font-semibold">
           <BookOpen className="size-4" />
           README
@@ -822,13 +835,15 @@ function renderRepositoryTreeNode({
   return (
     <div key={repository.id}>
       <div
-        className={`flex w-full items-start gap-1 border-b py-2 pr-3 text-left text-sm transition-colors ${
-          isSelected ? "bg-background" : "hover:bg-muted"
+        className={`flex w-full items-start gap-1 border-b border-l-2 py-2 pr-3 text-left text-sm transition-colors ${
+          isSelected ? "border-l-primary bg-background" : "border-l-transparent hover:bg-background/60"
         }`}
         style={{ paddingLeft: `${12 + depth * 18}px` }}
       >
         <button
-          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-secondary"
+          className="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-sm hover:bg-background"
+          aria-expanded={hasChildren ? isExpanded : undefined}
+          aria-label={isExpanded ? "Collapse worktrees" : "Expand worktrees"}
           disabled={!hasChildren}
           type="button"
           onClick={() => onToggle(repository.id)}
@@ -837,54 +852,54 @@ function renderRepositoryTreeNode({
             <ChevronRight className={`size-4 transition-transform ${isExpanded ? "rotate-90" : ""}`} />
           ) : null}
         </button>
-        <button className="min-w-0 flex-1 text-left" type="button" onClick={() => onSelect(repository.id)}>
-          <div className="flex min-w-0 items-center gap-2">
-            <div className="flex min-w-0 flex-1 items-center gap-2">
+        <button aria-current={isSelected ? true : undefined} className="min-w-0 flex-1 text-left" type="button" onClick={() => onSelect(repository.id)}>
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            <div className="flex min-w-0 basis-full items-center gap-2">
               {repository.metadata.pinned ? <Pin className="size-3.5 shrink-0" /> : null}
               {repository.isWorktree ? <GitBranch className="size-3.5 shrink-0" /> : null}
               <span className="truncate font-medium">{repository.name}</span>
             </div>
             {linkedWorktreeCount > 0 ? (
-              <span className="shrink-0 rounded-sm bg-secondary px-1.5 py-0.5 text-[11px] text-secondary-foreground">
+              <Badge variant="secondary" className="px-1.5 py-0 text-[11px]">
                 worktree {linkedWorktreeCount}
-              </span>
+              </Badge>
             ) : null}
             {repository.isWorktree ? (
-              <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <Badge variant="outline" className="px-1.5 py-0 text-[11px] text-muted-foreground">
                 link
-              </span>
+              </Badge>
             ) : null}
             {repository.originUrl ? (
-              <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <Badge variant="outline" className="px-1.5 py-0 text-[11px] text-muted-foreground">
                 origin
-              </span>
+              </Badge>
             ) : null}
             {repository.gitStatus.uncommittedChanges > 0 ? (
-              <span className="shrink-0 rounded-sm border border-amber-300/70 bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-800">
+              <Badge className="bg-warning px-1.5 py-0 text-[11px] text-warning-content">
                 dirty {repository.gitStatus.uncommittedChanges}
-              </span>
+              </Badge>
             ) : null}
             {repository.gitStatus.ahead > 0 ? (
-              <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <Badge variant="outline" className="px-1.5 py-0 text-[11px] text-muted-foreground">
                 ahead {repository.gitStatus.ahead}
-              </span>
+              </Badge>
             ) : null}
             {repository.gitStatus.behind > 0 ? (
-              <span className="shrink-0 rounded-sm border px-1.5 py-0.5 text-[11px] text-muted-foreground">
+              <Badge variant="outline" className="px-1.5 py-0 text-[11px] text-muted-foreground">
                 behind {repository.gitStatus.behind}
-              </span>
+              </Badge>
             ) : null}
           </div>
-          <div className="mt-1 truncate text-xs text-muted-foreground">{repository.relativePath}</div>
+          <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{repository.relativePath}</div>
           {repository.originUrl ? (
-            <div className="mt-1 truncate text-xs text-muted-foreground">{repository.originUrl}</div>
+            <div className="mt-1 truncate font-mono text-[11px] text-muted-foreground">{repository.originUrl}</div>
           ) : null}
           {repository.metadata.tags.length > 0 ? (
             <div className="mt-2 flex flex-wrap gap-1">
               {repository.metadata.tags.map((tag) => (
-                <span className="rounded-sm bg-secondary px-1.5 py-0.5 text-[11px]" key={tag}>
+                <Badge variant="secondary" className="px-1.5 py-0 text-[11px]" key={tag}>
                   {tag}
-                </span>
+                </Badge>
               ))}
             </div>
           ) : null}
