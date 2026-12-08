@@ -4,8 +4,8 @@ use crate::domain::{
     RepositoryScanProgress, ScanRepositoriesRequest, UpdateRepositoryMetadataRequest,
 };
 use explorer_scan_job::CancellationToken;
-use std::io;
 use std::path::{Path, PathBuf};
+use std::{collections::BTreeMap, io};
 
 pub(crate) trait RepositoryInspector {
     fn normalize_path(&self, path: &str) -> io::Result<PathBuf>;
@@ -24,6 +24,38 @@ pub(crate) trait RepositoryInspector {
         token: Option<&CancellationToken>,
         sink: &mut dyn ProgressSink,
     ) -> io::Result<Vec<RepositoryRecord>>;
+}
+
+pub(crate) trait CommitActivityReader {
+    fn count_commits_by_day(
+        &self,
+        path: &Path,
+        start: u64,
+        end: u64,
+    ) -> io::Result<BTreeMap<String, usize>>;
+}
+
+pub(crate) fn repository_commit_activity(
+    inspector: &dyn RepositoryInspector,
+    reader: &dyn CommitActivityReader,
+    repository_id: &str,
+    start: u64,
+    end: u64,
+) -> io::Result<BTreeMap<String, usize>> {
+    if start >= end {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "Invalid activity range",
+        ));
+    }
+    let path = inspector.normalize_path(repository_id)?;
+    if !inspector.is_git_repository(&path) {
+        return Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "Repository not found",
+        ));
+    }
+    reader.count_commits_by_day(&path, start, end)
 }
 
 pub(crate) trait CatalogRepository {
@@ -299,6 +331,7 @@ mod tests {
             parent_id: None,
             is_worktree: false,
             origin_url: None,
+            git_head: None,
             git_status: Default::default(),
             readme: None,
             metadata: RepositoryMetadata::default(),
