@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager};
 
+const SETTINGS_WINDOW: &str = "settings";
 const SCAN_PROGRESS_EVENT: &str = "repository_scan_progress";
 const SCAN_ITEM_EVENT: &str = "repository_scan_item";
 const SCAN_TERMINAL_EVENT: &str = "repository_scan_terminal";
@@ -273,6 +274,28 @@ pub fn run() {
         .manage(ScanJobs::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        .menu(|app| {
+            let menu = tauri::menu::Menu::default(app)?;
+            let settings = tauri::menu::MenuItem::with_id(
+                app,
+                SETTINGS_WINDOW,
+                "Settings…",
+                true,
+                Some("CmdOrCtrl+,"),
+            )?;
+            // On macOS the first submenu is the app menu, where Settings belongs.
+            if let Some(submenu) = menu.items()?.first().and_then(|item| item.as_submenu()) {
+                submenu.insert(&settings, 1)?;
+            }
+            Ok(menu)
+        })
+        .on_menu_event(|app, event| {
+            if event.id() == SETTINGS_WINDOW {
+                if let Err(error) = show_settings_window(app) {
+                    eprintln!("could not open settings window: {error}");
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_repositories,
@@ -284,6 +307,18 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+fn show_settings_window(app: &tauri::AppHandle) -> tauri::Result<()> {
+    if let Some(window) = app.get_webview_window(SETTINGS_WINDOW) {
+        return window.set_focus();
+    }
+    tauri::WebviewWindowBuilder::new(app, SETTINGS_WINDOW, tauri::WebviewUrl::App("settings".into()))
+        .title("Settings")
+        .inner_size(480.0, 320.0)
+        .resizable(false)
+        .build()?;
+    Ok(())
 }
 
 #[tauri::command]

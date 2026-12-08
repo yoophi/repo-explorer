@@ -24,7 +24,6 @@ import { createSettingsDraft, editSettingsDraft, syncSettingsDraft, planSettings
 import { ScanStatusPanel } from "@yoophi/ui-base/components/scan-status-panel";
 import { SettingsField, SettingsSection, SettingsStatus } from "@yoophi/settings-ui";
 import { Badge, Button, Input } from "@shadcn-daisy/ui";
-import { ThemeSelector, useThemePreference } from "@/features/choose-theme";
 import {
   defaultRepoPreferences,
   parseMaxDepthDraft,
@@ -69,8 +68,6 @@ const terminalOptions: { app: TerminalApp; label: string }[] = [
 
 
 export function RepositoryPage() {
-  const theme = useThemePreference((state) => state.theme);
-  const chooseTheme = useThemePreference((state) => state.chooseTheme);
   const queryClient = useQueryClient();
   const preferences = useSettings(repoPreferencesStore);
   const { rootPath, maxDepth } = preferences.value;
@@ -531,7 +528,6 @@ export function RepositoryPage() {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            <ThemeSelector theme={theme} onChange={chooseTheme} />
             <Button
               aria-label="Refresh repository details"
               variant="outline"

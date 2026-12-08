@@ -15,3 +15,7 @@ export async function listen<T>(eventName: string, callback: Listener<T>) {
 export function emitMockEvent(eventName: string, payload: unknown) {
   listeners.get(eventName)?.forEach((callback) => callback({ payload }));
 }
+
+export async function emit(eventName: string, payload?: unknown) {
+  emitMockEvent(eventName, payload);
+}
