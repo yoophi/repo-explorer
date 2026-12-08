@@ -81,6 +81,26 @@ async fn list_repositories(app: tauri::AppHandle) -> Result<Vec<RepositoryRecord
 }
 
 #[tauri::command]
+async fn repository_commit_activity(
+    repository_id: String,
+    start: u64,
+    end: u64,
+) -> Result<std::collections::BTreeMap<String, usize>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        application::repository_commit_activity(
+            &FilesystemGitInspector,
+            &FilesystemGitInspector,
+            &repository_id,
+            start,
+            end,
+        )
+        .map_err(|error| error.to_string())
+    })
+    .await
+    .map_err(|error| error.to_string())?
+}
+
+#[tauri::command]
 fn scan_repositories(
     app: tauri::AppHandle,
     jobs: tauri::State<'_, ScanJobs>,
@@ -256,6 +276,7 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             app_info,
             list_repositories,
+            repository_commit_activity,
             scan_repositories,
             cancel_repository_scan,
             open_repository_in_terminal,
@@ -587,7 +608,7 @@ mod tests {
         let main_repo = temp_dir.path().join("main");
         let linked_worktree = temp_dir.path().join("feature");
 
-        run_git(temp_dir.path(), ["init", "main"]);
+        run_git(temp_dir.path(), ["init", "-b", "main", "main"]);
         run_git(&main_repo, ["config", "user.email", "test@example.com"]);
         run_git(&main_repo, ["config", "user.name", "Test User"]);
         fs::write(main_repo.join("README.md"), "# Main").expect("write readme");
@@ -616,6 +637,22 @@ mod tests {
             worktree.parent_id.as_deref(),
             Some(main_repo.to_string_lossy().as_ref())
         );
+        assert!(matches!(
+            worktree.git_head.as_ref(),
+            Some(crate::domain::GitHead::Branch { name }) if name == "feature"
+        ));
+        assert!(matches!(
+            repositories.iter().find(|repo| repo.name == "main").unwrap().git_head.as_ref(),
+            Some(crate::domain::GitHead::Branch { name }) if name == "main"
+        ));
+
+        run_git(&linked_worktree, ["checkout", "--detach"]);
+        let detached = repositories_from_paths(vec![worktree.path.clone()], 456)
+            .expect("inspect detached worktree");
+        assert!(matches!(
+            detached[0].git_head.as_ref(),
+            Some(crate::domain::GitHead::Detached { commit }) if !commit.is_empty()
+        ));
     }
 
     #[test]
@@ -704,6 +741,47 @@ mod tests {
         assert_eq!(status.ahead, 0);
         assert_eq!(status.behind, 0);
         assert!(!status.has_upstream);
+    }
+
+    #[test]
+    fn counts_local_commit_activity_once_per_commit_within_bounds() {
+        let directory = tempdir().expect("create repository directory");
+        let path = directory.path();
+        run_git(path, ["init", "-b", "main"]);
+        run_git(path, ["config", "user.email", "test@example.com"]);
+        run_git(path, ["config", "user.name", "Test User"]);
+        let start = 1_700_000_000;
+        let end = start + 60;
+        let activity = || {
+            application::repository_commit_activity(
+                &FilesystemGitInspector,
+                &FilesystemGitInspector,
+                path.to_str().unwrap(),
+                start,
+                end,
+            )
+            .unwrap()
+        };
+        assert!(activity().is_empty());
+
+        let commit = |time: u64| {
+            let date = format!("@{time} +0000");
+            let status = Command::new("git")
+                .current_dir(path)
+                .env("GIT_AUTHOR_DATE", &date)
+                .env("GIT_COMMITTER_DATE", &date)
+                .args(["commit", "--allow-empty", "-qm", &date])
+                .status()
+                .expect("commit with a fixed date");
+            assert!(status.success());
+        };
+        commit(start - 1);
+        commit(start);
+        run_git(path, ["checkout", "-b", "feature"]);
+        commit(start + 1);
+        commit(end);
+        run_git(path, ["checkout", "main"]);
+        assert_eq!(activity().values().copied().collect::<Vec<_>>(), vec![2]);
     }
 
     fn run_git<const N: usize>(cwd: &Path, args: [&str; N]) {

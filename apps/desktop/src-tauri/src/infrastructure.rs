@@ -102,6 +102,7 @@ fn inspect_repositories_with_progress(
             git_dir: git_path(&repository_path, "--git-dir"),
             common_git_dir: git_path(&repository_path, "--git-common-dir"),
             origin_url: git_output(&repository_path, ["config", "--get", "remote.origin.url"]),
+            git_head: git_head(&repository_path),
             git_status: git_status_summary(&repository_path),
             readme: read_readme(&repository_path)?,
             metadata: load_repository_metadata(&repository_path)?,
@@ -183,6 +184,21 @@ fn git_path(repository_path: &Path, arg: &str) -> Option<PathBuf> {
         ["rev-parse", "--path-format=absolute", arg],
     )?;
     Some(PathBuf::from(value))
+}
+
+fn git_head(repository_path: &Path) -> Option<crate::domain::GitHead> {
+    use crate::domain::GitHead;
+
+    if let Some(reference) = git_output(repository_path, ["symbolic-ref", "--quiet", "HEAD"]) {
+        return reference
+            .strip_prefix("refs/heads/")
+            .map(|name| GitHead::Branch {
+                name: name.to_owned(),
+            });
+    }
+
+    git_output(repository_path, ["rev-parse", "--short", "HEAD"])
+        .map(|commit| GitHead::Detached { commit })
 }
 
 fn git_output<const N: usize>(repository_path: &Path, args: [&str; N]) -> Option<String> {
@@ -316,6 +332,41 @@ pub(crate) fn update_catalog_store_at_path(
 }
 
 pub(crate) struct FilesystemGitInspector;
+
+impl crate::application::CommitActivityReader for FilesystemGitInspector {
+    fn count_commits_by_day(
+        &self,
+        path: &Path,
+        start: u64,
+        end: u64,
+    ) -> io::Result<std::collections::BTreeMap<String, usize>> {
+        let output = Command::new("git")
+            .arg("-C")
+            .arg(path)
+            .args(["log", "--branches", "--ignore-missing", "HEAD"])
+            .arg(format!("--since-as-filter=@{start}"))
+            .arg(format!("--until=@{}", end - 1))
+            .args([
+                "--no-show-signature",
+                "--no-notes",
+                "--format=%cd",
+                "--date=format-local:%Y-%m-%d",
+                "--",
+            ])
+            .output()?;
+        if !output.status.success() {
+            return Err(io::Error::other(
+                String::from_utf8_lossy(&output.stderr).trim(),
+            ));
+        }
+
+        let mut counts = std::collections::BTreeMap::new();
+        for day in String::from_utf8_lossy(&output.stdout).lines() {
+            *counts.entry(day.to_owned()).or_default() += 1;
+        }
+        Ok(counts)
+    }
+}
 
 impl RepositoryInspector for FilesystemGitInspector {
     fn normalize_path(&self, path: &str) -> io::Result<PathBuf> {

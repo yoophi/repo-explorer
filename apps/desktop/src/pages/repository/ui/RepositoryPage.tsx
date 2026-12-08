@@ -11,6 +11,7 @@ import {
   FolderOpen,
   FolderGit2,
   GitBranch,
+  Link2,
   MoreHorizontal,
   Pin,
   RefreshCw,
@@ -49,6 +50,9 @@ import {
   type ScanViewStatus,
   type TerminalApp,
 } from "@/entities/repository";
+import { getRepositoryCommitActivity } from "@/entities/repository/api";
+import { commitActivityRange } from "@/entities/repository/commit-activity";
+import { CommitActivityHeatmap } from "@/widgets/commit-activity/CommitActivityHeatmap";
 
 type RepositoryTreeNode = {
   repository: RepositoryRecord;
@@ -106,6 +110,9 @@ export function RepositoryPage() {
     () => repositories.find((repository) => repository.id === selectedRepositoryId) ?? null,
     [repositories, selectedRepositoryId],
   );
+  const savedDescription = selectedRepository?.metadata.description ?? "";
+  const savedTagsText = selectedRepository?.metadata.tags.join(", ") ?? "";
+  const savedPinned = selectedRepository?.metadata.pinned ?? false;
   const tree = useMemo(() => buildRepositoryTree(repositories, searchQuery), [repositories, searchQuery]);
   const visibleRepositoryIds = useMemo(() => collectTreeIds(tree), [tree]);
   const updateMetadataMutation = useMutation({
@@ -287,17 +294,10 @@ export function RepositoryPage() {
   }, [repositories, visibleRepositoryIds]);
 
   useEffect(() => {
-    if (!selectedRepository) {
-      setDescription("");
-      setTagsText("");
-      setPinned(false);
-      return;
-    }
-
-    setDescription(selectedRepository.metadata.description);
-    setTagsText(selectedRepository.metadata.tags.join(", "));
-    setPinned(selectedRepository.metadata.pinned);
-  }, [selectedRepository]);
+    setDescription(savedDescription);
+    setTagsText(savedTagsText);
+    setPinned(savedPinned);
+  }, [selectedRepositoryId, savedDescription, savedTagsText, savedPinned]);
 
   useEffect(() => {
     if (searchQuery.trim()) {
@@ -527,7 +527,16 @@ export function RepositoryPage() {
           </div>
           <div className="flex shrink-0 items-center gap-2">
             <ThemeSelector theme={theme} onChange={chooseTheme} />
-            <Button variant="outline" size="icon-sm" aria-label="Refresh app info" onClick={() => void appInfoQuery.refetch()}>
+            <Button
+              aria-label="Refresh repository details"
+              variant="outline"
+              size="icon-sm"
+              onClick={() => {
+                void appInfoQuery.refetch();
+                void repositoriesQuery.refetch();
+                void queryClient.invalidateQueries({ queryKey: ["repository-commit-activity"] });
+              }}
+            >
               <RefreshCw className="size-4" />
             </Button>
           </div>
@@ -641,6 +650,17 @@ function RepositoryDetail({
   onTagsTextChange: (tagsText: string) => void;
 }) {
   const [actionsOpen, setActionsOpen] = useState(false);
+  const { start, end } = commitActivityRange();
+  const activityQuery = useQuery({
+    queryKey: ["repository-commit-activity", repository.id, start, end],
+    queryFn: () => getRepositoryCommitActivity(repository.id, start, end),
+  });
+  const gitHead = repository.gitHead;
+  const branchLabel = gitHead?.kind === "branch"
+    ? gitHead.name
+    : gitHead?.kind === "detached"
+      ? `Detached HEAD (${gitHead.commit})`
+      : "Unavailable";
 
   async function runRepositoryAction(action: () => Promise<void>) {
     setActionsOpen(false);
@@ -725,9 +745,14 @@ function RepositoryDetail({
         {copyMessage ? <div className="mt-2 text-xs text-foreground">{copyMessage}</div> : null}
         {copyError ? <div className="mt-2 text-xs text-destructive">{copyError}</div> : null}
         {preview ? <div className="mt-2 text-xs text-muted-foreground">Scan preview · metadata editing is available after completion.</div> : null}
+        <div className="mt-2 flex items-start gap-2 text-sm">
+          <GitBranch aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+          <span className="shrink-0 text-muted-foreground">Branch</span>
+          <span className="min-w-0 break-all">{branchLabel}</span>
+        </div>
         {repository.originUrl ? (
           <div className="mt-2 flex items-center gap-2 break-all text-sm">
-            <GitBranch className="size-4 shrink-0" />
+            <Link2 aria-hidden="true" className="size-4 shrink-0" />
             <span>{repository.originUrl}</span>
           </div>
         ) : (
@@ -735,6 +760,15 @@ function RepositoryDetail({
         )}
         {actionError ? <div className="mt-2 text-xs text-destructive">{actionError}</div> : null}
       </div>
+
+      <CommitActivityHeatmap
+        start={start}
+        end={end}
+        counts={activityQuery.data}
+        loading={activityQuery.isPending}
+        error={activityQuery.isError}
+        onRetry={() => void activityQuery.refetch()}
+      />
 
       <div className="grid gap-4 rounded-lg border bg-card p-4">
         <div className="flex items-center gap-2 text-sm font-semibold">

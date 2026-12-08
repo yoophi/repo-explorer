@@ -32,6 +32,7 @@ export type RepositoryRecord = {
   parentId: string | null;
   isWorktree: boolean;
   originUrl: string | null;
+  gitHead: { kind: "branch"; name: string } | { kind: "detached"; commit: string } | null;
   gitStatus: GitStatusSummary;
   readme: ReadmeContent | null;
   metadata: RepositoryMetadata;
@@ -88,6 +89,10 @@ export function getAppInfo() {
 
 export function listRepositories() {
   return invoke<RepositoryRecord[]>("list_repositories");
+}
+
+export function getRepositoryCommitActivity(repositoryId: string, start: number, end: number) {
+  return invoke<Record<string, number>>("repository_commit_activity", { repositoryId, start, end });
 }
 
 export function scanRepositories(request: ScanRepositoriesRequest) {

@@ -55,6 +55,7 @@ pub struct RepositoryRecord {
     pub parent_id: Option<String>,
     pub is_worktree: bool,
     pub origin_url: Option<String>,
+    pub git_head: Option<GitHead>,
     pub git_status: GitStatusSummary,
     pub readme: Option<ReadmeContent>,
     pub metadata: RepositoryMetadata,
@@ -75,6 +76,7 @@ pub(crate) struct RepositoryInspection {
     pub(crate) git_dir: Option<PathBuf>,
     pub(crate) common_git_dir: Option<PathBuf>,
     pub(crate) origin_url: Option<String>,
+    pub(crate) git_head: Option<GitHead>,
     pub(crate) git_status: GitStatusSummary,
     pub(crate) readme: Option<ReadmeContent>,
     pub(crate) metadata: RepositoryMetadata,
@@ -233,6 +235,7 @@ fn record_from_inspection(
         parent_id,
         is_worktree,
         origin_url: inspection.origin_url,
+        git_head: inspection.git_head,
         git_status: inspection.git_status,
         readme: inspection.readme,
         metadata: inspection.metadata,
@@ -333,6 +336,13 @@ fn worktree_parent_ids(inspections: &[RepositoryInspection]) -> HashMap<String, 
             Some((repository_id, parent_id.clone()))
         })
         .collect()
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase")]
+pub enum GitHead {
+    Branch { name: String },
+    Detached { commit: String },
 }
 
 #[derive(Debug, Clone, Default, Serialize)]

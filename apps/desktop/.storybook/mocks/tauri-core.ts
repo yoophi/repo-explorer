@@ -1,6 +1,7 @@
 import type { RepositoryRecord, UpdateRepositoryMetadataRequest } from "../../src/entities/repository";
 import { emitMockEvent } from "./tauri-event";
 
+
 let repositories: RepositoryRecord[] = [
   {
     id: "/Users/yoophi/project/repo-explorer",
@@ -10,6 +11,7 @@ let repositories: RepositoryRecord[] = [
     parentId: null,
     isWorktree: false,
     originUrl: "git@github.com:yoophi/repo-explorer.git",
+    gitHead: { kind: "branch", name: "main" },
     gitStatus: { uncommittedChanges: 2, ahead: 1, behind: 0, hasUpstream: true },
     readme: {
       path: "/Users/yoophi/project/repo-explorer/README.md",
@@ -31,6 +33,7 @@ let repositories: RepositoryRecord[] = [
     parentId: null,
     isWorktree: false,
     originUrl: "git@github.com:yoophi/tauri-git-explorer.git",
+    gitHead: { kind: "detached", commit: "1a2b3c4" },
     gitStatus: { uncommittedChanges: 0, ahead: 0, behind: 1, hasUpstream: true },
     readme: null,
     metadata: {
@@ -49,6 +52,7 @@ let repositories: RepositoryRecord[] = [
     parentId: "/Users/yoophi/project/tauri-git-explorer",
     isWorktree: true,
     originUrl: "git@github.com:yoophi/tauri-git-explorer.git",
+    gitHead: { kind: "branch", name: "feature/show-the-current-branch-for-linked-worktrees" },
     gitStatus: { uncommittedChanges: 0, ahead: 0, behind: 0, hasUpstream: false },
     readme: null,
     metadata: {
@@ -70,6 +74,10 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
       } as T;
     case "list_repositories":
       return repositories as T;
+    case "repository_commit_activity": {
+      const today = new Date().toLocaleDateString("sv-SE");
+      return (args?.repositoryId === repositories[0].id ? { [today]: 5 } : {}) as T;
+    }
     case "scan_repositories":
       emitMockEvent("repository_scan_progress", {
         phase: "scanning",
