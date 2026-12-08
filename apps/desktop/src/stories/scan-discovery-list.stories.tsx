@@ -42,5 +42,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 
-export const Discovered: Story = {};
-export const Empty: Story = { args: { repositories: [] } };
+export const Scanning: Story = { args: { scanning: true } };
+export const ScanningEmpty: Story = { args: { scanning: true, repositories: [] } };
+export const Catalog: Story = { args: { onSelect: () => {} } };
+export const CatalogEmpty: Story = { args: { repositories: [], onSelect: () => {} } };
