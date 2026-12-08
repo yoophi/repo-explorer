@@ -1,4 +1,5 @@
 import { Fragment, useId } from "react";
+import { Skeleton } from "@shadcn-daisy/ui/feedback";
 
 const colors = [
   "bg-muted",
@@ -62,7 +63,14 @@ export function CommitActivityHeatmap({
   return (
     <section aria-labelledby={headingId} className="min-w-0 rounded-md border bg-card p-4">
       <h3 id={headingId} className="text-sm font-semibold">Commit activity</h3>
-      {loading ? <p className="mt-2 text-sm text-muted-foreground" role="status">Loading commits…</p> : null}
+      {loading ? (
+        <div role="status">
+          <span className="sr-only">Loading commits…</span>
+          {/* Sized like the rendered grid so the layout does not jump when data arrives. */}
+          <Skeleton className="mt-1 h-5 w-48" />
+          <Skeleton className="mt-3 h-[107px] w-[721px] max-w-full" />
+        </div>
+      ) : null}
       {error ? (
         <p className="mt-2 text-sm text-muted-foreground" role="status">
           Could not load commit activity.
