@@ -11,6 +11,7 @@ import {
   FolderOpen,
   FolderGit2,
   GitBranch,
+  LayoutList,
   Link2,
   MoreHorizontal,
   Pin,
@@ -77,6 +78,7 @@ export function RepositoryPage() {
   const [depthError, setDepthError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedRepositoryId, setSelectedRepositoryId] = useState<string | null>(null);
+  const [showList, setShowList] = useState(false);
   const [expandedRepositoryIds, setExpandedRepositoryIds] = useState<Set<string>>(() => new Set());
   const [description, setDescription] = useState("");
   const [tagsText, setTagsText] = useState("");
@@ -363,6 +365,11 @@ export function RepositoryPage() {
     }
   }
 
+  function showRepository(repositoryId: string) {
+    setShowList(false);
+    setSelectedRepositoryId(repositoryId);
+  }
+
   function toggleExpanded(repositoryId: string) {
     setExpandedRepositoryIds((currentIds) => {
       const nextIds = new Set(currentIds);
@@ -482,15 +489,27 @@ export function RepositoryPage() {
           <span className="text-xs font-medium text-muted-foreground">
             {visibleRepositoryIds.size} shown / {repositories.length} repos{scanStatus === "running" ? " · Preview" : ""}
           </span>
-          <Button
-            variant="ghost"
-            size="icon-sm"
-            aria-label="Refresh repositories"
-            onClick={() => void repositoriesQuery.refetch()}
-            disabled={repositoriesQuery.isFetching}
-          >
-            <RefreshCw className="size-4" />
-          </Button>
+          <div className="flex items-center gap-1">
+            <Button
+              variant={showList ? "secondary" : "ghost"}
+              size="icon-sm"
+              aria-label="Show repository list"
+              aria-pressed={showList}
+              disabled={scanStatus === "running"}
+              onClick={() => setShowList((current) => !current)}
+            >
+              <LayoutList className="size-4" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              aria-label="Refresh repositories"
+              onClick={() => void repositoriesQuery.refetch()}
+              disabled={repositoriesQuery.isFetching}
+            >
+              <RefreshCw className="size-4" />
+            </Button>
+          </div>
         </div>
 
         {listError ? <div className="p-4 text-xs text-destructive">{listError}</div> : null}
@@ -505,7 +524,7 @@ export function RepositoryPage() {
                 depth: 0,
                 expandedRepositoryIds,
                 selectedRepositoryId,
-                onSelect: setSelectedRepositoryId,
+                onSelect: showRepository,
                 onToggle: toggleExpanded,
               }),
             )
@@ -545,7 +564,12 @@ export function RepositoryPage() {
 
         <div className="min-h-0 flex-1 overflow-auto bg-muted/35 p-6">
           {scanStatus === "running" ? (
-            <ScanDiscoveryList repositories={previewRepositories} />
+            <ScanDiscoveryList scanning repositories={previewRepositories} />
+          ) : showList ? (
+            <ScanDiscoveryList
+              repositories={repositories.filter((repository) => visibleRepositoryIds.has(repository.id))}
+              onSelect={showRepository}
+            />
           ) : selectedRepository ? (
             <RepositoryDetail
               actionError={repositoryActionError}

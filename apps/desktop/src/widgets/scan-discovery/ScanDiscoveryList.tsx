@@ -6,19 +6,26 @@ import { getRepositoryCommitActivity } from "@/entities/repository/api";
 import { commitActivityRange } from "@/entities/repository/commit-activity";
 import { CommitActivityHeatmap } from "@/widgets/commit-activity/CommitActivityHeatmap";
 
-/** Repositories found so far in a running scan, in discovery order. */
-export function ScanDiscoveryList({ repositories }: { repositories: RepositoryRecord[] }) {
+/** Repositories with their commit activity: scan results in discovery order, or the catalog list. */
+export function ScanDiscoveryList({ repositories, scanning = false, onSelect }: {
+  repositories: RepositoryRecord[];
+  scanning?: boolean;
+  onSelect?: (repositoryId: string) => void;
+}) {
+  const title = scanning ? "Discovered repositories" : "Repositories";
   return (
-    <section aria-label="Discovered repositories" className="grid gap-3">
+    <section aria-label={title} className="grid gap-3">
       <h2 className="text-sm font-semibold">
-        Discovered repositories <span className="text-muted-foreground">({repositories.length})</span>
+        {title} <span className="text-muted-foreground">({repositories.length})</span>
       </h2>
       {repositories.length === 0 ? (
-        <div className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">Looking for repositories…</div>
+        <div className="rounded-lg border bg-card p-4 text-sm text-muted-foreground">
+          {scanning ? "Looking for repositories…" : "No repositories found."}
+        </div>
       ) : (
         <ol className="grid gap-3">
           {repositories.map((repository) => (
-            <DiscoveredRepository key={repository.id} repository={repository} />
+            <DiscoveredRepository key={repository.id} repository={repository} onSelect={onSelect} />
           ))}
         </ol>
       )}
@@ -26,7 +33,10 @@ export function ScanDiscoveryList({ repositories }: { repositories: RepositoryRe
   );
 }
 
-function DiscoveredRepository({ repository }: { repository: RepositoryRecord }) {
+function DiscoveredRepository({ repository, onSelect }: {
+  repository: RepositoryRecord;
+  onSelect?: (repositoryId: string) => void;
+}) {
   const { start, end } = commitActivityRange();
   // Same key as the detail view, so the cache carries over once the scan completes.
   const activityQuery = useQuery({
@@ -43,7 +53,13 @@ function DiscoveredRepository({ repository }: { repository: RepositoryRecord }) 
           <FolderGit2 aria-hidden="true" className="size-4 shrink-0 text-muted-foreground" />
         )}
         <div className="min-w-0 flex-1">
-          <div className="truncate text-sm font-medium">{repository.name}</div>
+          {onSelect ? (
+            <button className="block max-w-full truncate text-left text-sm font-medium hover:underline" type="button" onClick={() => onSelect(repository.id)}>
+              {repository.name}
+            </button>
+          ) : (
+            <div className="truncate text-sm font-medium">{repository.name}</div>
+          )}
           <div className="truncate font-mono text-[11px] text-muted-foreground">{repository.relativePath}</div>
         </div>
         {repository.isWorktree ? <Badge variant="secondary">worktree</Badge> : null}
