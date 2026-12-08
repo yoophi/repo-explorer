@@ -53,6 +53,7 @@ import {
 import { getRepositoryCommitActivity } from "@/entities/repository/api";
 import { commitActivityRange } from "@/entities/repository/commit-activity";
 import { CommitActivityHeatmap } from "@/widgets/commit-activity/CommitActivityHeatmap";
+import { ScanDiscoveryList } from "@/widgets/scan-discovery/ScanDiscoveryList";
 
 type RepositoryTreeNode = {
   repository: RepositoryRecord;
@@ -289,9 +290,11 @@ export function RepositoryPage() {
   }, [selectedRepositoryId]);
 
   useEffect(() => {
+    // No selection while scanning; the completed scan picks the first sorted repository.
+    if (scanStatus === "running") return;
     const orderedVisibleIds = [...visibleRepositoryIds];
     setSelectedRepositoryId((current) => selectVisibleRepository(current, repositories, orderedVisibleIds));
-  }, [repositories, visibleRepositoryIds]);
+  }, [repositories, visibleRepositoryIds, scanStatus]);
 
   useEffect(() => {
     setDescription(savedDescription);
@@ -496,7 +499,9 @@ export function RepositoryPage() {
         {listError ? <div className="p-4 text-xs text-destructive">{listError}</div> : null}
 
         <div className="min-h-0 flex-1 overflow-auto">
-          {tree.length > 0 ? (
+          {scanStatus === "running" ? (
+            <div className="p-4 text-sm text-muted-foreground">The repository tree appears when the scan completes.</div>
+          ) : tree.length > 0 ? (
             tree.map((node) =>
               renderRepositoryTreeNode({
                 node,
@@ -543,7 +548,9 @@ export function RepositoryPage() {
         </header>
 
         <div className="min-h-0 flex-1 overflow-auto bg-muted/35 p-6">
-          {selectedRepository ? (
+          {scanStatus === "running" ? (
+            <ScanDiscoveryList repositories={previewRepositories} />
+          ) : selectedRepository ? (
             <RepositoryDetail
               actionError={repositoryActionError}
               actionPending={repositoryActionPending}
@@ -558,7 +565,6 @@ export function RepositoryPage() {
               tagsText={tagsText}
               updateError={updateError}
               updatePending={updateMetadataMutation.isPending}
-              preview={scanStatus === "running"}
               onDescriptionChange={setDescription}
               onPinnedChange={setPinned}
               onSave={() => updateMetadataMutation.mutate()}
@@ -621,7 +627,6 @@ function RepositoryDetail({
   tagsText,
   updateError,
   updatePending,
-  preview,
   onDescriptionChange,
   onCopyPath,
   onOpenFinder,
@@ -640,7 +645,6 @@ function RepositoryDetail({
   tagsText: string;
   updateError: string | null;
   updatePending: boolean;
-  preview: boolean;
   onDescriptionChange: (description: string) => void;
   onCopyPath: (repository: RepositoryRecord) => Promise<void>;
   onOpenFinder: (repository: RepositoryRecord) => Promise<void>;
@@ -744,7 +748,6 @@ function RepositoryDetail({
         </div>
         {copyMessage ? <div className="mt-2 text-xs text-foreground">{copyMessage}</div> : null}
         {copyError ? <div className="mt-2 text-xs text-destructive">{copyError}</div> : null}
-        {preview ? <div className="mt-2 text-xs text-muted-foreground">Scan preview · metadata editing is available after completion.</div> : null}
         <div className="mt-2 flex items-start gap-2 text-sm">
           <GitBranch aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
           <span className="shrink-0 text-muted-foreground">Branch</span>
@@ -780,7 +783,6 @@ function RepositoryDetail({
         <label className="grid gap-1 text-sm font-medium">
           Description
           <textarea
-            disabled={preview}
             className="min-h-24 resize-y rounded-md border bg-background p-2 text-sm font-normal outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
             value={description}
             onChange={(event) => onDescriptionChange(event.target.value)}
@@ -790,7 +792,6 @@ function RepositoryDetail({
         <label className="grid gap-1 text-sm font-medium">
           Tags
           <Input
-            disabled={preview}
             className="h-8 px-2 text-sm font-normal"
             placeholder="client, archived, infra"
             value={tagsText}
@@ -801,7 +802,6 @@ function RepositoryDetail({
         <label className="flex items-center gap-2 text-sm">
           <input
             checked={pinned}
-            disabled={preview}
             className="size-4 accent-primary"
             type="checkbox"
             onChange={(event) => onPinnedChange(event.target.checked)}
@@ -812,7 +812,7 @@ function RepositoryDetail({
         {updateError ? <div className="text-xs text-destructive">{updateError}</div> : null}
 
         <div>
-          <Button disabled={updatePending || preview} onClick={onSave}>
+          <Button disabled={updatePending} onClick={onSave}>
             <Check className="size-4" />
             Save metadata
           </Button>
