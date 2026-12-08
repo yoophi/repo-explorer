@@ -59,6 +59,9 @@ importers:
       cal-heatmap:
         specifier: ^4.2.4
         version: 4.2.4
+      d3-transition:
+        specifier: ^3.0.2
+        version: 3.0.2(d3-selection@3.0.1)
       lucide-react:
         specifier: ^1.17.0
         version: 1.21.0(react@19.2.7)

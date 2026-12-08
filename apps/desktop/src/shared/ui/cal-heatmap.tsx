@@ -1,5 +1,7 @@
 // Ported from ~/support/github-pr-viewer src/renderer/src/shared/ui/cal-heatmap.tsx
 import CalHeatmap from "cal-heatmap";
+// cal-heatmap reaches d3-transition only through "d3", whose sideEffects:false lets production builds drop it.
+import "d3-transition";
 import "cal-heatmap/cal-heatmap.css";
 import { useEffect, useRef } from "react";
 

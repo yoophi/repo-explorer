@@ -27,6 +27,7 @@
     "@yoophi/ui-base": "link:../../../explorer-kit/packages/ui-base",
     "@yoophi/ui-radix": "link:../../../explorer-kit/packages/ui-radix",
     "cal-heatmap": "^4.2.4",
+    "d3-transition": "^3.0.2",
     "lucide-react": "^1.17.0",
     "react": "^19.1.0",
     "react-dom": "^19.1.0",
