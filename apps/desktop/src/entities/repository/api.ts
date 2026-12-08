@@ -75,6 +75,8 @@ export type UpdateRepositoryMetadataRequest = {
   pinned: boolean;
 };
 
+export type CommitDayCount = { date: string; count: number };
+
 export type TerminalApp = "terminal" | "iterm2" | "ghostty" | "wezterm";
 
 export type OpenRepositoryInTerminalRequest = {
@@ -108,4 +110,8 @@ export function openRepositoryInFinder(repository: RepositoryRecord) {
 
 export function openRepositoryInTerminal(request: OpenRepositoryInTerminalRequest) {
   return invoke<void>("open_repository_in_terminal", { request });
+}
+
+export function getRepositoryCommitActivity(repositoryId: string) {
+  return invoke<CommitDayCount[]>("repository_commit_activity", { repositoryId });
 }

@@ -62,6 +62,27 @@ pub struct RepositoryRecord {
     pub last_seen_at: u64,
 }
 
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub(crate) struct CommitDayCount {
+    pub(crate) date: String,
+    pub(crate) count: u32,
+}
+
+/// Counts `git log --date=short` lines per day, oldest day first.
+pub(crate) fn count_commit_days(log: &str) -> Vec<CommitDayCount> {
+    let mut counts = std::collections::BTreeMap::<&str, u32>::new();
+    for date in log.lines().map(str::trim).filter(|line| !line.is_empty()) {
+        *counts.entry(date).or_default() += 1;
+    }
+    counts
+        .into_iter()
+        .map(|(date, count)| CommitDayCount {
+            date: date.to_string(),
+            count,
+        })
+        .collect()
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReadmeContent {
@@ -387,5 +408,28 @@ impl RepositoryApp {
             Self::Ghostty => "Ghostty",
             Self::Wezterm => "WezTerm",
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_commits_per_day_oldest_first() {
+        let counts = count_commit_days("2026-03-02\n2026-03-01\n2026-03-02\n\n");
+        assert_eq!(
+            counts,
+            vec![
+                CommitDayCount {
+                    date: "2026-03-01".into(),
+                    count: 1
+                },
+                CommitDayCount {
+                    date: "2026-03-02".into(),
+                    count: 2
+                },
+            ]
+        );
     }
 }

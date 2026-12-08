@@ -259,10 +259,22 @@ pub fn run() {
             scan_repositories,
             cancel_repository_scan,
             open_repository_in_terminal,
-            update_repository_metadata
+            update_repository_metadata,
+            repository_commit_activity
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[tauri::command]
+async fn repository_commit_activity(
+    repository_id: String,
+) -> Result<Vec<domain::CommitDayCount>, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        application::repository_commit_activity(&FilesystemGitInspector, &repository_id)
+    })
+    .await
+    .map_err(|error| error.to_string())?
 }
 
 #[tauri::command]

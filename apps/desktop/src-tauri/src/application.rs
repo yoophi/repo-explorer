@@ -1,7 +1,8 @@
 //! Tauri-free repository use cases and the outbound contracts they require.
 use crate::domain::{
-    normalize_tags, pathbufs_to_strings, CatalogStore, RepositoryMetadata, RepositoryRecord,
-    RepositoryScanProgress, ScanRepositoriesRequest, UpdateRepositoryMetadataRequest,
+    normalize_tags, pathbufs_to_strings, CatalogStore, CommitDayCount, RepositoryMetadata,
+    RepositoryRecord, RepositoryScanProgress, ScanRepositoriesRequest,
+    UpdateRepositoryMetadataRequest,
 };
 use explorer_scan_job::CancellationToken;
 use std::io;
@@ -24,6 +25,7 @@ pub(crate) trait RepositoryInspector {
         token: Option<&CancellationToken>,
         sink: &mut dyn ProgressSink,
     ) -> io::Result<Vec<RepositoryRecord>>;
+    fn commit_activity(&self, path: &Path) -> Vec<CommitDayCount>;
 }
 
 pub(crate) trait CatalogRepository {
@@ -187,6 +189,9 @@ mod tests {
     impl RepositoryInspector for FakeInspector {
         fn normalize_path(&self, _path: &str) -> io::Result<PathBuf> {
             Ok(self.path.clone())
+        }
+        fn commit_activity(&self, _path: &Path) -> Vec<CommitDayCount> {
+            Vec::new()
         }
         fn is_git_repository(&self, _path: &Path) -> bool {
             self.valid_repository
@@ -529,4 +534,17 @@ pub(crate) fn open_repository_in_terminal(
         return Err(format!("Path is not a git repository: {}", path.display()));
     }
     launcher.open(&path, request.terminal_app)
+}
+
+pub(crate) fn repository_commit_activity(
+    inspector: &dyn RepositoryInspector,
+    repository_id: &str,
+) -> Result<Vec<CommitDayCount>, String> {
+    let path = inspector
+        .normalize_path(repository_id)
+        .map_err(|e| e.to_string())?;
+    if !inspector.is_git_repository(&path) {
+        return Err(format!("Path is not a git repository: {}", path.display()));
+    }
+    Ok(inspector.commit_activity(&path))
 }

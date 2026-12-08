@@ -3,9 +3,9 @@ use crate::application::{
     check_cancelled, CatalogRepository, MetadataRepository, RepositoryInspector,
 };
 use crate::domain::{
-    merge_repository_paths, preview_record_from_inspection, upsert_root, CatalogStore,
-    ReadmeContent, RepositoryInspection, RepositoryMetadata, RepositoryRecord,
-    RepositoryScanProgress, StreamingParentIndex, METADATA_FILE_NAME,
+    count_commit_days, merge_repository_paths, preview_record_from_inspection, upsert_root,
+    CatalogStore, CommitDayCount, ReadmeContent, RepositoryInspection, RepositoryMetadata,
+    RepositoryRecord, RepositoryScanProgress, StreamingParentIndex, METADATA_FILE_NAME,
 };
 use crate::domain::{GitStatusSummary, TerminalApp};
 use explorer_fs_core::{walk_directories, WalkError, WalkPolicy};
@@ -323,6 +323,12 @@ impl RepositoryInspector for FilesystemGitInspector {
     }
     fn is_git_repository(&self, path: &Path) -> bool {
         is_git_repository(path)
+    }
+    fn commit_activity(&self, path: &Path) -> Vec<CommitDayCount> {
+        // git log fails on a repository without commits: that is an empty history.
+        git_output(path, ["log", "--format=%ad", "--date=short"])
+            .map(|log| count_commit_days(&log))
+            .unwrap_or_default()
     }
     fn discover(
         &self,

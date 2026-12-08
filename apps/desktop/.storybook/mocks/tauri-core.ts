@@ -70,6 +70,8 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
       } as T;
     case "list_repositories":
       return repositories as T;
+    case "repository_commit_activity":
+      return sampleCommitActivity(new Date(), 730, 0.4) as T;
     case "scan_repositories":
       emitMockEvent("repository_scan_progress", {
         phase: "scanning",
@@ -106,4 +108,18 @@ export async function invoke<T>(command: string, args?: Record<string, unknown>)
     default:
       throw new Error(`Unhandled Storybook Tauri command: ${command}`);
   }
+}
+
+/** Deterministic pseudo-random commit days, for heatmap samples. */
+export function sampleCommitActivity(now: Date, days: number, density: number) {
+  const activity: { date: string; count: number }[] = [];
+  for (let offset = days; offset >= 0; offset -= 1) {
+    const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - offset);
+    const noise = Math.abs(Math.sin(offset * 12.9898) * 43758.5453) % 1;
+    if (noise < density) {
+      const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, "0")}-${String(day.getDate()).padStart(2, "0")}`;
+      activity.push({ date, count: 1 + Math.floor((noise / density) * 12) });
+    }
+  }
+  return activity;
 }

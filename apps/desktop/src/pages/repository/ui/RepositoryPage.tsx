@@ -4,6 +4,7 @@ import { open } from "@tauri-apps/plugin-dialog";
 import { Group, Panel, Separator } from "react-resizable-panels";
 import {
   BookOpen,
+  CalendarDays,
   Check,
   ChevronRight,
   Copy,
@@ -31,6 +32,8 @@ import {
 } from "@/entities/preferences";
 import {
   getAppInfo,
+  getRepositoryCommitActivity,
+  CommitHeatmap,
   cancelRepositoryScan,
   ScanSession,
   installScanSubscriptions,
@@ -640,6 +643,10 @@ function RepositoryDetail({
   onSave: () => void;
   onTagsTextChange: (tagsText: string) => void;
 }) {
+  const commitActivityQuery = useQuery({
+    queryKey: ["repository-commit-activity", repository.id],
+    queryFn: () => getRepositoryCommitActivity(repository.id),
+  });
   const [actionsOpen, setActionsOpen] = useState(false);
 
   async function runRepositoryAction(action: () => Promise<void>) {
@@ -734,6 +741,20 @@ function RepositoryDetail({
           <div className="mt-2 text-sm text-muted-foreground">No git origin configured.</div>
         )}
         {actionError ? <div className="mt-2 text-xs text-destructive">{actionError}</div> : null}
+      </div>
+
+      <div className="grid gap-3 rounded-lg border bg-card p-4">
+        <div className="flex items-center gap-2 text-sm font-semibold">
+          <CalendarDays className="size-4" />
+          Commit history
+        </div>
+        {commitActivityQuery.isPending ? (
+          <div className="text-sm text-muted-foreground">Loading commit history…</div>
+        ) : commitActivityQuery.isError ? (
+          <div className="text-xs text-destructive">{String(commitActivityQuery.error)}</div>
+        ) : (
+          <CommitHeatmap key={repository.id} activity={commitActivityQuery.data} />
+        )}
       </div>
 
       <div className="grid gap-4 rounded-lg border bg-card p-4">
