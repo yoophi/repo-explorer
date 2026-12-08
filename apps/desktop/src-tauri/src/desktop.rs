@@ -16,6 +16,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use tauri::{Emitter, Manager};
 
 const SETTINGS_WINDOW: &str = "settings";
+const GIT_QUEUE_WORKERS: usize = 4;
 const SCAN_PROGRESS_EVENT: &str = "repository_scan_progress";
 const SCAN_ITEM_EVENT: &str = "repository_scan_item";
 const SCAN_TERMINAL_EVENT: &str = "repository_scan_terminal";
@@ -24,6 +25,15 @@ const SCAN_TERMINAL_EVENT: &str = "repository_scan_terminal";
 struct ScanJobs {
     registry: ScanRegistry,
     finalization: Arc<Mutex<()>>,
+}
+
+/// Caps concurrent `git log` reads so a long repository list does not start hundreds of git processes at once.
+struct GitQueue(tokio::sync::Semaphore);
+
+impl Default for GitQueue {
+    fn default() -> Self {
+        Self(tokio::sync::Semaphore::new(GIT_QUEUE_WORKERS))
+    }
 }
 
 #[derive(Serialize)]
@@ -83,10 +93,13 @@ async fn list_repositories(app: tauri::AppHandle) -> Result<Vec<RepositoryRecord
 
 #[tauri::command]
 async fn repository_commit_activity(
+    git_queue: tauri::State<'_, GitQueue>,
     repository_id: String,
     start: u64,
     end: u64,
 ) -> Result<std::collections::BTreeMap<String, usize>, String> {
+    // Waits in FIFO order without holding a thread; released when the git read returns.
+    let _permit = git_queue.0.acquire().await.map_err(|error| error.to_string())?;
     tauri::async_runtime::spawn_blocking(move || {
         application::repository_commit_activity(
             &FilesystemGitInspector,
@@ -272,6 +285,7 @@ fn unix_timestamp() -> u64 {
 pub fn run() {
     tauri::Builder::default()
         .manage(ScanJobs::default())
+        .manage(GitQueue::default())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
         .menu(|app| {
